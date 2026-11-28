@@ -124,6 +124,7 @@ type panel struct {
 
 	compute    *widget.Label
 	shareCheck *widget.Check
+	startCheck *widget.Check
 	aliasEntry *widget.Entry
 
 	message *widget.Label
@@ -326,12 +327,41 @@ func newPanel(act actions) *panel {
 	boardCard := widget.NewCard("Community Leaderboard (Opt-in)", "",
 		container.NewVBox(p.compute, p.shareCheck, p.aliasEntry, boardNote))
 
+	// Start at login: the daemon and Folding@home start at boot through
+	// systemd; this only adds or removes the GUI's own autostart entry.
+	var settingStart bool
+	p.startCheck = widget.NewCheck("Start EcoFold when I log in", func(on bool) {
+		if settingStart {
+			return
+		}
+		if err := setAutostart(on); err != nil {
+			settingStart = true
+			p.startCheck.SetChecked(!on)
+			settingStart = false
+			act.notify("Could not change the start at login setting.")
+			return
+		}
+		if on {
+			act.notify("EcoFold will start in the system tray when you log in.")
+		} else {
+			act.notify("EcoFold will no longer start when you log in.")
+		}
+	})
+	settingStart = true
+	p.startCheck.SetChecked(autostartEnabled())
+	settingStart = false
+	startNote := widget.NewLabel("Opens EcoFold in the system tray at login. Folding@home and the EcoFold " +
+		"service start with the computer on their own.")
+	startNote.Wrapping = fyne.TextWrapWord
+	startNote.SizeName = theme.SizeNameCaptionText
+	startCard := widget.NewCard("Startup", "", container.NewVBox(p.startCheck, startNote))
+
 	p.message = widget.NewLabel("")
 	p.message.Wrapping = fyne.TextWrapWord
 	p.updated = widget.NewLabel("")
 	statusBar := container.NewBorder(widget.NewSeparator(), nil, nil, p.updated, p.message)
 
-	body := container.NewVBox(header, p.setupCard, impactCard, boardCard, gpuCard, p.batteryCard, pauseCard, layout.NewSpacer())
+	body := container.NewVBox(header, p.setupCard, impactCard, boardCard, gpuCard, p.batteryCard, pauseCard, startCard, layout.NewSpacer())
 	p.root = container.NewStack(
 		container.NewBorder(nil, statusBar, nil, nil, container.NewPadded(container.NewVScroll(body))),
 		p.tips.layer)
