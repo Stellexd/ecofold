@@ -10,8 +10,9 @@ import (
 const FAHDownloadURL = "https://foldingathome.org/start-folding/"
 
 // FAHInstallGuide tells the user how to get Folding@home v8 running when the
-// daemon cannot reach it. EcoFold never installs or starts it: the guide only
-// hands over the official link and a command to copy.
+// daemon cannot reach it. The GUI never installs or starts it: the guide only
+// hands over the official link and a command to copy. Installing is the job
+// of ecofold-setup on Linux (docs/DECISIONES.md, D2).
 type FAHInstallGuide struct {
 	// Installed is true when a Folding@home client was found on disk.
 	Installed   bool

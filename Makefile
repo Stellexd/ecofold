@@ -1,4 +1,4 @@
-.PHONY: all build build-daemon build-gui build-linux run-daemon run-gui clean test
+.PHONY: all build build-daemon build-gui build-linux run-daemon run-gui clean test dist
 
 BINARY_DAEMON=bin/ecofold-daemon
 BINARY_GUI=bin/ecofold-gui
@@ -43,5 +43,18 @@ run-gui: build-gui
 test:
 	go test -race -v ./...
 
+# Instalador de un solo archivo (solo Linux x86_64 con cgo, es decir, en
+# CachyOS): compila el daemon y la GUI, los mete dentro de ecofold-setup
+# (-tags bundle) y deja bin/ecofold-setup listo para enviar.
+DIST_PAYLOAD=cmd/ecofold-setup/payload
+
+dist:
+	@if [ "$$(uname)" != "Linux" ]; then echo "dist solo se arma en Linux (el daemon y la GUI necesitan cgo)"; exit 1; fi
+	CGO_ENABLED=1 go build -trimpath -o $(DIST_PAYLOAD)/ecofold-daemon ./cmd/ecofold-daemon
+	CGO_ENABLED=1 go build -trimpath -o $(DIST_PAYLOAD)/ecofold-gui ./cmd/ecofold-gui
+	go build -trimpath -tags bundle -o bin/ecofold-setup ./cmd/ecofold-setup
+	@ls -lh bin/ecofold-setup
+
 clean:
 	rm -rf bin/
+	rm -f $(DIST_PAYLOAD)/ecofold-daemon $(DIST_PAYLOAD)/ecofold-gui
