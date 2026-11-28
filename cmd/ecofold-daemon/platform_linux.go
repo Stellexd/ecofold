@@ -25,6 +25,10 @@ func newCollector(p gpu.Provider) daemon.Collector {
 	return detector.NewLinuxCollector(p)
 }
 
+// fahSetupVendor is the GPU vendor -setup-fah enables in Folding@home: the
+// daemon only controls NVIDIA GPUs on Linux.
+const fahSetupVendor = "nvidia"
+
 // socketGroupFlag registers -socket-group: the group whose members may use
 // the socket besides root.
 func socketGroupFlag() *string {

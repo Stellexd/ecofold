@@ -692,18 +692,24 @@ func (w *wsConn) readStatus() (Status, error) {
 // readSnapshot is readStatus that also returns the snapshot's resource group
 // names (nil when it has none).
 func (w *wsConn) readSnapshot() (Status, []string, error) {
+	st, groups, _, err := w.readSnapshotRaw()
+	return st, groups, err
+}
+
+// readSnapshotRaw is readSnapshot that also returns the raw snapshot message.
+func (w *wsConn) readSnapshotRaw() (Status, []string, []byte, error) {
 	for range maxSkippedMessages + 1 {
 		msg, err := w.readMessage()
 		if err != nil {
-			return Status{State: StateUnknown}, nil, err
+			return Status{State: StateUnknown}, nil, nil, err
 		}
 		st, groups, err := parseFAHSnapshot(msg)
 		if errors.Is(err, errNotSnapshot) {
 			continue
 		}
-		return st, groups, err
+		return st, groups, msg, err
 	}
-	return Status{State: StateUnknown}, nil, errors.New("no state snapshot received")
+	return Status{State: StateUnknown}, nil, nil, errors.New("no state snapshot received")
 }
 
 // closeGracefully sends a close frame and briefly drains until the server's

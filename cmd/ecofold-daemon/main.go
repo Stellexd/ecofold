@@ -27,6 +27,11 @@ const (
 
 	// pauseFAHTimeout bounds -pause-fah, including FAH's confirmation.
 	pauseFAHTimeout = 3 * time.Second
+
+	// setupFAHAttempt bounds one -setup-fah try; setupFAHRetry is the pause
+	// between tries while Folding@home starts and detects its GPUs.
+	setupFAHAttempt = 10 * time.Second
+	setupFAHRetry   = 2 * time.Second
 )
 
 func main() {
@@ -48,6 +53,8 @@ func run() int {
 		runtimeDir  = flag.String("runtime-dir", defaultRuntimeDir(), "directory for the pause-ownership marker")
 		restoreOnly = flag.Bool("restore-power-limit", false, "restore the default GPU power limit and exit (for systemd ExecStopPost)")
 		pauseOnly   = flag.Bool("pause-fah", false, "pause Folding@home and exit (emergency stop; works without a running daemon)")
+		setupOnly   = flag.Bool("setup-fah", false, "set Folding@home to fold on the NVIDIA GPU only (CPU 0), start folding and exit (Linux; run by ecofold-setup)")
+		setupWait   = flag.Duration("setup-fah-wait", 2*time.Minute, "how long -setup-fah waits for Folding@home to answer and report a GPU")
 		verbose     = flag.Bool("debug", false, "enable debug logging")
 		pauseList   = flag.String("pause-processes", "", "comma-separated process names that stop folding while they run, e.g. \"blender,obs\" (trailing * is a prefix match)")
 		socketPath  = flag.String("socket-path", defSocket, "Unix socket for the GUI; empty disables IPC")
@@ -71,6 +78,14 @@ func run() int {
 			return 2
 		}
 		return pauseFAH(logger, c)
+	}
+	if *setupOnly {
+		c, err := fah.NewClientV8(*fahEndpoint)
+		if err != nil {
+			logger.Error("invalid -fah-endpoint", "err", err)
+			return 2
+		}
+		return setupFAH(logger, c, *setupWait)
 	}
 
 	if *tick < minTick || *tick > maxTick {
@@ -165,6 +180,54 @@ func pauseFAH(logger *slog.Logger, ctrl fah.Controller) int {
 		return 1
 	}
 	logger.Info("Folding@home paused")
+	return 0
+}
+
+// setupFAH is the first-run Folding@home setup: within wait it enables the
+// supported GPUs of fahSetupVendor in the default resource group, sets its
+// CPUs to 0 and starts folding, then closes ctrl. It retries while FAH is
+// still starting or has not detected its GPUs yet. Like pauseFAH it opens no
+// socket and never touches the GPU, so it can run before or beside the
+// daemon.
+func setupFAH(logger *slog.Logger, ctrl *fah.ClientV8, wait time.Duration) int {
+	defer func() { _ = ctrl.Close() }()
+	if fahSetupVendor == "" {
+		logger.Error("-setup-fah is only supported on Linux")
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+
+	var ids []string
+	for {
+		try, stop := context.WithTimeout(ctx, setupFAHAttempt)
+		var err error
+		ids, err = ctrl.SetupGPUFolding(try, fahSetupVendor)
+		stop()
+		if err == nil {
+			break
+		}
+		logger.Debug("Folding@home not ready for setup", "err", err)
+		select {
+		case <-ctx.Done():
+			if errors.Is(err, fah.ErrNoSupportedGPU) {
+				logger.Error("Folding@home reports no supported GPU", "vendor", fahSetupVendor)
+			} else {
+				logger.Error("could not set up Folding@home", "err", err)
+			}
+			return 1
+		case <-time.After(setupFAHRetry):
+		}
+	}
+	logger.Info("Folding@home set to GPU only", "gpus", ids, "cpus", 0)
+
+	try, stop := context.WithTimeout(ctx, setupFAHAttempt)
+	defer stop()
+	if err := ctrl.Resume(try); err != nil {
+		logger.Error("could not start folding", "err", err)
+		return 1
+	}
+	logger.Info("Folding@home is folding")
 	return 0
 }
 
