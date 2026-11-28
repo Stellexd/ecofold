@@ -321,33 +321,32 @@ always stop folding.
 - [ ] README with install, permissions and known limitations.
 - [ ] Tag `v0.1.0` on `main` once every box above is ticked.
 
-### 5. First-run Folding@home setup (requested 2026-11-27, not decided)
+### 5. First-run Folding@home setup (decided 2026-11-28, D1-D5)
 
 On the fresh CachyOS install, FAH did not fold until the user did three
 things by hand in the web app: link the machine and press Fold, enable the
-GPU (`gpu:01:00:00`), and set the CPU to 0 cores. The user wants EcoFold to
-do this automatically. It conflicts with the M4 rule "FAH is installed
-separately, never bundled"; decide and record it in `docs/DECISIONES.md`
-before building it.
+GPU (`gpu:01:00:00`), and set the CPU to 0 cores. `cmd/ecofold-setup` now does
+it; the decisions are in `docs/DECISIONES.md` (D1-D5). Built and tested on the
+Mac (unit tests, real FAH archive); **not yet run on CachyOS**.
 
-- [ ] **Start folding without manual steps.** When FAH answers but has never
-  been configured (no GPU enabled, or paused since install), EcoFold offers
-  to start: enable the NVIDIA GPU and send `fold` through the v8 API.
-  Proposal: the GUI asks once (a "Start folding" button in the setup card)
-  instead of the daemon overriding what the user left in FAH. Check the v8
-  config fields for GPUs and resource groups in the client source first.
-- [ ] **GPU-only folding by default on Linux.** Set FAH's CPU cores to 0
-  when EcoFold manages a GPU, so FAH does not take CPU from games. Record the
-  user's value and restore it on exit, like the macOS `cpus` budget does
-  (and the same open item: persist the original value). Note: after the user
-  set 0 cores in the web app, the daemon status still reported `cpus: 11`;
-  check which field the web app changes (global `cpus` vs. the resource
-  group's).
-- [ ] **Download and install FAH automatically.** Riskier: it fetches and
-  runs a third-party binary with privileges. Linux: make it a dependency of
-  the AUR package instead of an optdepend. macOS: see whether the official
-  signed installer can be fetched and verified. Docker: the GUI already
-  offers a loopback-only `docker run` command to copy.
+- [x] **Start folding without manual steps.** `ecofold-daemon -setup-fah`
+  enables the supported NVIDIA GPUs in the default group, sets its CPUs to 0
+  and sends `fold`; the installer runs it (D3).
+- [x] **GPU-only folding by default on Linux.** `config.xml` with
+  `<cpus v="0"/>` on a fresh install, plus `-setup-fah` (D3).
+- [x] **Download and install FAH automatically.** Official 8.5.6 build with a
+  pinned SHA-256 (D2).
+- [x] **Start at boot**, on by default in the installer, plus the GUI's
+  "Start EcoFold when I log in" checkbox (D4).
+- [ ] Run `make dist` on CachyOS and the installer on a machine without FAH
+  (a second user or a VM), then on the friend's PC. Check: FAH folds on the
+  GPU with 0 CPUs, both units start after a reboot, the tray icon appears at
+  login, `-uninstall` restores the default power limit.
+- [ ] Why the daemon read `cpus: 11` after the web app set the CPU to 0.
+- [ ] EcoFold account sign-in and the ranking telemetry (placeholder only,
+  D5; explicit consent under Ley 21.719).
+- [ ] macOS: whether the official signed FAH installer can be fetched and
+  verified the same way.
 
 ## Open risks
 

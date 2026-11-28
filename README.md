@@ -8,6 +8,17 @@ Smart GPU power limiter and game-aware scheduler for **Folding@home**. Donate co
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/GPU_PROVIDER.md](docs/GPU_PROVIDER.md), [docs/MACOS_TELEMETRY.md](docs/MACOS_TELEMETRY.md), and [docs/ROADMAP.md](docs/ROADMAP.md) for details.
 
+## Install on Linux (preview)
+
+For x86_64 PCs with an NVIDIA GPU, its driver loaded and systemd (tested on CachyOS). The `ecofold-setup` installer carries the daemon and the GUI, downloads the official Folding@home client (its SHA-256 is pinned in the installer), sets it to fold on the GPU only and starts everything at boot.
+
+```bash
+chmod +x ecofold-setup
+./ecofold-setup          # asks for your sudo password once
+```
+
+Restart the computer when it finishes. Remove it with `./ecofold-setup -uninstall`. To build the installer yourself on Linux, run `make dist`; the file is written to `bin/ecofold-setup`. Details are in [docs/DECISIONES.md](docs/DECISIONES.md) (D1–D5).
+
 ## Power-state detection
 
 On macOS, AC presence is derived from `AppleSmartBattery.ExternalConnected` when the key is present. Only when that key is absent does EcoFold fall back to `AppleSmartBattery.PowerDistribution.IPDInputPower > 0`. `IsCharging` is never used as the AC signal because it becomes `false` at full charge or during optimized-charge hold.

@@ -1,0 +1,130 @@
+# Decisions
+
+Numbered decisions with their date and reason. Discarded options are
+recorded too. Earlier decisions live in `docs/PENDING.md` and the reports in
+`docs/`; this file starts with the first-run setup (PENDING section 5).
+
+## D1 — Installer: one `ecofold-setup` binary for Linux (2026-11-28)
+
+The first test build goes to someone with a fresh CachyOS install and nothing
+else. They download one file, run it, wait, and restart.
+
+- `cmd/ecofold-setup` carries `ecofold-daemon` and `ecofold-gui` (embedded
+  with `-tags bundle` by `make dist`). Without the tag it builds without them
+  and needs `-from-dir`, so `go build ./...` still works.
+- It runs as the normal user and runs itself again through `/usr/bin/sudo`.
+  It installs for `SUDO_USER`.
+- It installs the binaries to `/usr/bin`, the reviewed unit
+  (`deploy/systemd`, embedded) to `/etc/systemd/system`, a menu entry and an
+  icon. It creates the `ecofold` group and adds the user to it. It installs
+  Folding@home (D2), enables the units at boot (D4) and runs the GPU-only
+  setup (D3). It writes `/var/lib/ecofold-setup/setup.json`, which records
+  what it did for `-uninstall`.
+- System commands go through absolute paths (`systemctl`, `groupadd`,
+  `useradd`, `usermod`, `chown`) with a timeout. The rule against external
+  commands is about telemetry in the daemon. The installer runs once,
+  through sudo, and is the only binary that installs software. The daemon
+  keeps the GPU privileges and the GUI stays unprivileged.
+- The visible text is in English, like the GUI.
+
+Discarded:
+
+- **AppImage.** It is meant for one unprivileged desktop app. EcoFold needs
+  a root daemon with a systemd unit, a group and the FAH service, so an
+  AppImage would still need a separate install step.
+- **AUR package now.** It stays the goal for `v0.1.0` (M4). It needs a
+  tagged release and stays published, and the AUR `foldingathome` builds
+  from source (scons, several minutes). Too much for a one-person test.
+- **Tarball + `install.sh`.** It is two steps, and the logic would be in bash
+  without tests. The Go installer reuses `internal/fah` and has tests.
+
+## D2 — Folding@home from the official Linux build, pinned SHA-256 (2026-11-28)
+
+This replaces the M4 rule "FAH is installed separately, never bundled". FAH
+is still not bundled: the installer downloads it from its official server at
+install time.
+
+- URL:
+  `https://download.foldingathome.org/releases/public/fah-client/debian-10-64bit/release/fah-client_8.5.6-64bit-release.tar.bz2`.
+- FAH publishes no checksum or signature, so the SHA-256 measured on
+  2026-11-28 is pinned in `cmd/ecofold-setup/fah.go`:
+  `27de4698d2759f05e8f61642a4719417e1c2c9c8ead02ee2e668b02881600ec1`.
+  A mismatch stops the installation before anything of FAH is written. A new
+  FAH version means a new URL and hash in a reviewed commit, never `latest`.
+- The binary needs glibc, lz4, zlib, libsystemd and `libcuda` from the NVIDIA
+  driver, which a CachyOS install with the NVIDIA driver already has.
+- It is installed the way the official packages and the AUR do it: the
+  `fah-client` user (in `video`), `/etc/fah-client`, `/var/lib/fah-client`,
+  `/var/log/fah-client`, the archive's own `fah-client.service` and the
+  official polkit rule (keep awake).
+- A client that already answers on `127.0.0.1:7396` (Docker) or is already on
+  disk (`/usr/bin/fah-client`, for example from the AUR) is kept as it is,
+  with its `config.xml`.
+
+Discarded:
+
+- **AUR `foldingathome`.** It builds from source and needs paru and the build
+  dependencies.
+- **Docker** (`linuxserver/foldingathome`). It needs Docker and
+  `nvidia-container-toolkit`, which a fresh install does not have.
+
+## D3 — GPU only: `config.xml` plus `ecofold-daemon -setup-fah` (2026-11-28)
+
+The behavior below was read in the client source (`fah-client-bastet`,
+`Group.cpp`, `Config.cpp`, `App.cpp`):
+
+- On its first run, the default resource group takes `cpus` from the options
+  (`config.xml`). Once the group is stored in `client.db`, `client.db` wins.
+  This is why the reinstalled CachyOS started with `cpus: 11` (12 threads
+  minus one, `getDefaultCPUs`).
+- A new group starts paused (`"paused": true`) with no GPU enabled
+  (`"gpus": {}`). `config.xml` cannot enable a GPU, because the GPU ids only
+  exist after detection.
+
+What EcoFold does:
+
+1. The installer writes `config.xml` with `<cpus v="0"/>`, plus `user` and
+   `team` if they were given (D5). An existing `config.xml` is not touched.
+2. `ecofold-daemon -setup-fah` is a one-shot command, like `-pause-fah`. It
+   waits up to 2 minutes (`-setup-fah-wait`) for FAH to answer and report a
+   supported NVIDIA GPU. It then sends
+   `{"cmd":"config","config":{"groups":{"": {"cpus":0,"gpus":{"gpu:01:00:00":{"enabled":true}}}, ...}}}`,
+   listing the other groups unchanged and keeping the default group's other
+   GPU entries. It confirms the change on a fresh snapshot and sends `fold`.
+   It opens no socket and does not touch the GPU.
+
+The PENDING proposal was that the GUI asks once with a "Start folding"
+button. It was not built. The person installing already chose EcoFold in
+order to fold, and the same command can back a GUI button later.
+
+Still open (PENDING section 5): the daemon reported `cpus: 11` after the Web
+Control set the CPUs to 0. Not checked yet.
+
+## D4 — Start at boot, on by default (2026-11-28)
+
+- The installer shows the question as a ticked box,
+  `[x] Start EcoFold when the computer starts`. Enter keeps it on.
+- When it is on, `fah-client.service` and `ecofold-daemon.service` are
+  enabled (`systemctl enable`), and the GUI gets an XDG autostart entry,
+  `~/.config/autostart/ecofold-gui.desktop` with `Exec=/usr/bin/ecofold-gui
+  -hidden`, so it opens in the tray. When it is off, the units are disabled
+  and only started now.
+- The GUI has a **Startup** card with the checkbox "Start EcoFold when I log
+  in". It adds or removes only the GUI's entry (`internal/autostart`),
+  without privileges. On macOS the same package writes a LaunchAgent.
+- The services cannot be switched from the GUI, because that needs root.
+  Use `sudo systemctl disable fah-client ecofold-daemon` instead.
+- The `ecofold` group applies at the next login, so the installer ends by
+  asking for a restart instead of opening the GUI.
+
+## D5 — EcoFold account: placeholder; Folding@home name optional (2026-11-28)
+
+- The installer asks "Continue without an account" or "Sign in to EcoFold".
+  Sign-in does not exist yet: the installer says so and continues. The
+  choice is recorded in `setup.json` (`"account": "none"` or
+  `"sign_in_pending"`).
+- Nothing is sent anywhere. The ranking will handle personal data (Ley
+  21.719), so when the EcoFold web service exists, the sign-in must ask for
+  explicit consent. The GUI's leaderboard opt-in stays as it is.
+- The Folding@home name and team are optional (Enter means Anonymous and
+  team 0). They go into `config.xml`. FAH does not need an account to fold.
