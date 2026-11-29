@@ -185,3 +185,75 @@ func (c *ClientV8) confirmSetup(ctx context.Context, ids []string) error {
 		}
 	}
 }
+
+// identitySnapshot holds the global config fields SetIdentity checks.
+type identitySnapshot struct {
+	Config struct {
+		User string          `json:"user"`
+		Team json.RawMessage `json:"team"`
+	} `json:"config"`
+}
+
+func identityApplied(raw []byte, user string, team int) bool {
+	var snap identitySnapshot
+	if json.Unmarshal(raw, &snap) != nil {
+		return false
+	}
+	return snap.Config.User == user && strings.TrimSpace(string(snap.Config.Team)) == fmt.Sprint(team)
+}
+
+// SetIdentity sets the name and team Folding@home credits work to (the
+// global "user" and "team" options) and returns nil once a fresh snapshot
+// reports them. The command carries no "groups", so FAH leaves the resource
+// groups alone (App::configure).
+func (c *ClientV8) SetIdentity(ctx context.Context, user string, team int) error {
+	if user == "" || len(user) > 400 || team < 0 {
+		return fmt.Errorf("fah: invalid identity %q, team %d", user, team)
+	}
+	ctx, cancel := c.withDefaultTimeout(ctx)
+	defer cancel()
+	cmd, err := json.Marshal(map[string]any{
+		"cmd":    "config",
+		"time":   formatChangeTime(c.changeTime("config")),
+		"config": map[string]any{"user": user, "team": team},
+	})
+	if err != nil {
+		return fmt.Errorf("fah: encode command: %w", err)
+	}
+	err = c.do(ctx, "config", func(ws *wsConn) error {
+		_, _, raw, err := ws.readSnapshotRaw()
+		if err != nil {
+			return err
+		}
+		if identityApplied(raw, user, team) {
+			return nil
+		}
+		return ws.writeFrame(opText, cmd)
+	})
+	if err != nil {
+		return err
+	}
+	wait := confirmInterval
+	for {
+		var applied bool
+		err := c.do(ctx, "config", func(ws *wsConn) error {
+			_, _, raw, err := ws.readSnapshotRaw()
+			applied = err == nil && identityApplied(raw, user, team)
+			return err
+		})
+		if err == nil && applied {
+			return nil
+		}
+		if errors.Is(err, ErrClosed) {
+			return fmt.Errorf("fah: identity not confirmed: %w", ErrClosed)
+		}
+		t := time.NewTimer(wait)
+		wait = min(2*wait, maxConfirmInterval)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return fmt.Errorf("fah: identity not confirmed: %w", ctx.Err())
+		case <-t.C:
+		}
+	}
+}

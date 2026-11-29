@@ -26,6 +26,8 @@ type gpuState struct {
 	groups   map[string]*gpuGroup
 	ignore   bool
 	commands int
+	user     string
+	team     int
 }
 
 func (st *gpuState) snapshot() string {
@@ -36,7 +38,13 @@ func (st *gpuState) snapshot() string {
 		groups[name] = map[string]any{"config": map[string]any{"paused": true, "cpus": g.CPUs, "gpus": g.GPUs}}
 	}
 	b, _ := json.Marshal(groups)
-	return `{"info":{"version":"8.5.6","cpus":12,"gpus":` + st.info + `},"groups":` + string(b) + `,"units":[]}`
+	user := st.user
+	if user == "" {
+		user = "Anonymous"
+	}
+	cfg, _ := json.Marshal(map[string]any{"user": user, "team": st.team, "passkey": "", "cause": "any"})
+	return `{"info":{"version":"8.5.6","cpus":12,"gpus":` + st.info + `},"config":` + string(cfg) +
+		`,"groups":` + string(b) + `,"units":[]}`
 }
 
 func (st *gpuState) apply(payload []byte) {
@@ -44,6 +52,8 @@ func (st *gpuState) apply(payload []byte) {
 		Cmd    string `json:"cmd"`
 		Config struct {
 			Groups map[string]map[string]json.RawMessage `json:"groups"`
+			User   *string                               `json:"user"`
+			Team   *int                                  `json:"team"`
 		} `json:"config"`
 	}
 	if json.Unmarshal(payload, &cmd) != nil || cmd.Cmd != "config" {
@@ -52,7 +62,16 @@ func (st *gpuState) apply(payload []byte) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.commands++
-	if st.ignore || cmd.Config.Groups == nil {
+	if st.ignore {
+		return
+	}
+	if cmd.Config.User != nil {
+		st.user = *cmd.Config.User
+	}
+	if cmd.Config.Team != nil {
+		st.team = *cmd.Config.Team
+	}
+	if cmd.Config.Groups == nil {
 		return
 	}
 	for name := range st.groups {
@@ -183,5 +202,42 @@ func TestSetupGPUFoldingNotConfirmed(t *testing.T) {
 	defer cancel()
 	if _, err := c.SetupGPUFolding(ctx, "nvidia"); err == nil {
 		t.Fatal("SetupGPUFolding confirmó un cambio que FAH descartó")
+	}
+}
+
+// TestSetIdentity: the name and team go to the global config and the
+// resource groups are left alone.
+func TestSetIdentity(t *testing.T) {
+	st := &gpuState{info: twoGPUsInfo, groups: map[string]*gpuGroup{
+		"":       {CPUs: 0},
+		"/night": {CPUs: 4},
+	}}
+	c := newGPUClient(t, st)
+	if err := c.SetIdentity(context.Background(), "Stellexd", 223518); err != nil {
+		t.Fatalf("SetIdentity: %v", err)
+	}
+	st.mu.Lock()
+	if st.user != "Stellexd" || st.team != 223518 || len(st.groups) != 2 {
+		t.Fatalf("user %q team %d grupos %d", st.user, st.team, len(st.groups))
+	}
+	st.mu.Unlock()
+	// Already applied: no second command.
+	if err := c.SetIdentity(context.Background(), "Stellexd", 223518); err != nil {
+		t.Fatalf("segundo SetIdentity: %v", err)
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.commands != 1 {
+		t.Fatalf("comandos = %d, se esperaba 1", st.commands)
+	}
+}
+
+func TestSetIdentityNotConfirmed(t *testing.T) {
+	st := &gpuState{info: twoGPUsInfo, ignore: true, groups: map[string]*gpuGroup{"": {}}}
+	c := newGPUClient(t, st)
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	if err := c.SetIdentity(ctx, "Ana", 0); err == nil {
+		t.Fatal("confirmó un cambio que FAH descartó")
 	}
 }

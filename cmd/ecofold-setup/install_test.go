@@ -307,3 +307,17 @@ func TestUninstallKeepsFAH(t *testing.T) {
 		t.Fatal("quitó Folding@home sin que se pidiera")
 	}
 }
+
+// TestInstallPassesIdentity: the name reaches a Folding@home that was
+// already running, through -setup-fah.
+func TestInstallPassesIdentity(t *testing.T) {
+	e := newTestEnv(t, true)
+	a := defaultAnswers()
+	a.FAH = fahIdentity{User: "Stellexd"}
+	if err := e.in.install(context.Background(), a); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	if !e.sys.has("ecofold-daemon -setup-fah -setup-fah-user Stellexd -setup-fah-team 0") {
+		t.Fatalf("comandos: %q", e.sys.commands)
+	}
+}

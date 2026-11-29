@@ -55,6 +55,8 @@ func run() int {
 		pauseOnly   = flag.Bool("pause-fah", false, "pause Folding@home and exit (emergency stop; works without a running daemon)")
 		setupOnly   = flag.Bool("setup-fah", false, "set Folding@home to fold on the NVIDIA GPU only (CPU 0), start folding and exit (Linux; run by ecofold-setup)")
 		setupWait   = flag.Duration("setup-fah-wait", 2*time.Minute, "how long -setup-fah waits for Folding@home to answer and report a GPU")
+		setupUser   = flag.String("setup-fah-user", "", "with -setup-fah: the Folding@home name to fold as (empty leaves it unchanged)")
+		setupTeam   = flag.Int("setup-fah-team", -1, "with -setup-fah: the Folding@home team number (negative leaves it unchanged)")
 		verbose     = flag.Bool("debug", false, "enable debug logging")
 		pauseList   = flag.String("pause-processes", "", "comma-separated process names that stop folding while they run, e.g. \"blender,obs\" (trailing * is a prefix match)")
 		socketPath  = flag.String("socket-path", defSocket, "Unix socket for the GUI; empty disables IPC")
@@ -85,7 +87,7 @@ func run() int {
 			logger.Error("invalid -fah-endpoint", "err", err)
 			return 2
 		}
-		return setupFAH(logger, c, *setupWait)
+		return setupFAH(logger, c, *setupWait, *setupUser, *setupTeam)
 	}
 
 	if *tick < minTick || *tick > maxTick {
@@ -185,11 +187,12 @@ func pauseFAH(logger *slog.Logger, ctrl fah.Controller) int {
 
 // setupFAH is the first-run Folding@home setup: within wait it enables the
 // supported GPUs of fahSetupVendor in the default resource group, sets its
-// CPUs to 0 and starts folding, then closes ctrl. It retries while FAH is
+// CPUs to 0, sets the name and team when user is not empty or team is not
+// negative, and starts folding, then closes ctrl. It retries while FAH is
 // still starting or has not detected its GPUs yet. Like pauseFAH it opens no
 // socket and never touches the GPU, so it can run before or beside the
 // daemon.
-func setupFAH(logger *slog.Logger, ctrl *fah.ClientV8, wait time.Duration) int {
+func setupFAH(logger *slog.Logger, ctrl *fah.ClientV8, wait time.Duration, user string, team int) int {
 	defer func() { _ = ctrl.Close() }()
 	if fahSetupVendor == "" {
 		logger.Error("-setup-fah is only supported on Linux")
@@ -220,6 +223,22 @@ func setupFAH(logger *slog.Logger, ctrl *fah.ClientV8, wait time.Duration) int {
 		}
 	}
 	logger.Info("Folding@home set to GPU only", "gpus", ids, "cpus", 0)
+
+	if user != "" || team >= 0 {
+		if user == "" {
+			user = "Anonymous"
+		}
+		team = max(team, 0)
+		try, stop := context.WithTimeout(ctx, setupFAHAttempt)
+		err := ctrl.SetIdentity(try, user, team)
+		stop()
+		if err != nil {
+			// The name only credits the work; folding still starts.
+			logger.Warn("could not set the Folding@home name", "err", err)
+		} else {
+			logger.Info("Folding@home name set", "user", user, "team", team)
+		}
+	}
 
 	try, stop := context.WithTimeout(ctx, setupFAHAttempt)
 	defer stop()

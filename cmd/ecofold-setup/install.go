@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -311,9 +312,15 @@ func (in *installer) startServices(ctx context.Context, src fahSource, startAtBo
 
 // configureFAH runs the daemon's one-shot setup: GPU only, CPU 0, folding.
 // A failure is reported but does not undo the installation.
-func (in *installer) configureFAH(ctx context.Context) {
+func (in *installer) configureFAH(ctx context.Context, id fahIdentity) {
 	in.say("Setting Folding@home to fold on the GPU only (this can take a minute)...")
-	if err := in.stream(ctx, pathDaemon, "-setup-fah"); err != nil {
+	args := []string{"-setup-fah"}
+	// config.xml only reaches a client this installer set up, so the name
+	// also goes through the API, for a client that was already there.
+	if id.User != "" || id.Team != 0 {
+		args = append(args, "-setup-fah-user", id.User, "-setup-fah-team", strconv.Itoa(id.Team))
+	}
+	if err := in.stream(ctx, pathDaemon, args...); err != nil {
 		in.say("  Could not finish the Folding@home setup (%v).", err)
 		in.say("  Open https://app.foldingathome.org, enable the GPU and press Fold.")
 	}
@@ -381,7 +388,7 @@ func (in *installer) install(ctx context.Context, a answers) error {
 	if err := in.startServices(ctx, src, a.StartAtBoot); err != nil {
 		return err
 	}
-	in.configureFAH(ctx)
+	in.configureFAH(ctx, a.FAH)
 	if err := in.setAutostart(a.StartAtBoot); err != nil {
 		in.say("  Could not change the login entry for the tray icon (%v).", err)
 	}
