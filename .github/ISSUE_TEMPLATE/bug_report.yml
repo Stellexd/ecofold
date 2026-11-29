@@ -1,0 +1,109 @@
+name: Bug report
+description: Something did not work while installing or running EcoFold.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing EcoFold. The details below let us reproduce the problem on a machine we do not have.
+        Please remove anything private from the logs before you paste them (hostnames, user names, file paths).
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did it fail?
+      options:
+        - Installer (ecofold-setup / install.sh)
+        - Folding@home does not fold, or folds on the CPU
+        - A game or app paused folding when it should not
+        - A game did not pause folding
+        - GPU power limit (eco watts)
+        - Tray icon or window (GUI)
+        - Start at boot / start at login
+        - Uninstall
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: |
+        I ran the install command, answered the defaults and rebooted.
+        Expected: the tray icon at login. Got: no icon, folding seems to run.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: EcoFold version
+      description: The release you installed.
+      placeholder: v0.1.0-preview.1
+    validations:
+      required: true
+
+  - type: input
+    id: distro
+    attributes:
+      label: Distribution and desktop
+      description: "For example: CachyOS, KDE Plasma 6 on Wayland. `cat /etc/os-release` shows the distribution."
+      placeholder: CachyOS, KDE Plasma 6 (Wayland)
+    validations:
+      required: true
+
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and NVIDIA driver
+      description: "`nvidia-smi --query-gpu=name,driver_version --format=csv,noheader`"
+      placeholder: NVIDIA GeForce RTX 5060, 620.70.06
+    validations:
+      required: true
+
+  - type: dropdown
+    id: fah
+    attributes:
+      label: Folding@home before installing EcoFold
+      options:
+        - Not installed (the installer downloaded it)
+        - Installed from a package (AUR, .deb, .rpm)
+        - Running in Docker
+        - Not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: laptop
+    attributes:
+      label: Desktop or laptop?
+      options:
+        - Desktop
+        - Laptop with hybrid graphics (Optimus)
+        - Laptop, NVIDIA only
+    validations:
+      required: true
+
+  - type: textarea
+    id: installer
+    attributes:
+      label: Installer output
+      description: Everything ecofold-setup printed, if the problem is with installing.
+      render: text
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Output of:
+        `journalctl -u ecofold-daemon -u fah-client -b --no-pager -o cat | tail -n 200`
+        For a game detection problem, also say which game or app it was, and whether it ran through Steam/Proton.
+      render: text
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots of the EcoFold window, steps to reproduce, and so on.
