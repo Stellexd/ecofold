@@ -128,3 +128,26 @@ Control set the CPUs to 0. Not checked yet.
   explicit consent. The GUI's leaderboard opt-in stays as it is.
 - The Folding@home name and team are optional (Enter means Anonymous and
   team 0). They go into `config.xml`. FAH does not need an account to fold.
+
+## D6 — Distribution of the preview: `curl | bash` and a GitHub pre-release (2026-11-29)
+
+- The first test build is the pre-release `v0.1.0-preview.1`. Its assets are
+  `ecofold-setup` and `ecofold-setup.sha256`, both from `make dist` on
+  CachyOS.
+- The one-line install is
+  `curl -fsSL https://raw.githubusercontent.com/Stellexd/ecofold/v0.1.0-preview.1/install.sh | bash`.
+  The URL points at the tag, not at a branch, so the script cannot change
+  under it. `install.sh` downloads both assets, checks the SHA-256 with
+  `sha256sum`, and runs the installer with its input from `/dev/tty`. Under
+  `curl | bash` standard input is the script itself, so the questions would
+  otherwise read the script. Everything runs inside `main()`, so a download
+  cut halfway runs nothing. The script never calls sudo; the installer does.
+- The checksum comes from the same release as the binary. That catches a
+  broken or cut download, not a compromised GitHub account. A signature is
+  left for `v0.1.0`.
+
+Discarded:
+
+- **npx / npm.** A fresh CachyOS has no Node or npm, so the user would
+  install Node first. It would also publish an npm package, public and hard
+  to withdraw, only to wrap a Go binary.

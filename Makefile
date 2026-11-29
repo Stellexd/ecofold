@@ -53,7 +53,8 @@ dist:
 	CGO_ENABLED=1 go build -trimpath -o $(DIST_PAYLOAD)/ecofold-daemon ./cmd/ecofold-daemon
 	CGO_ENABLED=1 go build -trimpath -o $(DIST_PAYLOAD)/ecofold-gui ./cmd/ecofold-gui
 	go build -trimpath -tags bundle -o bin/ecofold-setup ./cmd/ecofold-setup
-	@ls -lh bin/ecofold-setup
+	cd bin && sha256sum ecofold-setup > ecofold-setup.sha256
+	@ls -lh bin/ecofold-setup && cat bin/ecofold-setup.sha256
 
 clean:
 	rm -rf bin/
