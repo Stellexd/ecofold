@@ -220,3 +220,32 @@ Discarded:
   their power and small ones were not capped at all.
 - **Install `ecofold-setup` to `/usr/bin` for `-uninstall`.** It is a 51 MB
   copy of binaries that are already installed, only to remove them.
+
+## D10 — `v0.1.0-preview.4`: Folding@home waits for the network at boot (2026-11-30)
+
+- Cold boot test of preview.3 on CachyOS: `fah-client` started at 05:18:58,
+  before the network. Its requests for work failed with `DNS lookup
+  failed` and then `Network is unreachable` (05:19:04), and the client never
+  retried: it stayed at *idle, waiting for a work unit* until it was
+  restarted. `network-online.target` was reached at 05:19:03. The official
+  unit only has `After=network.target`, which does not wait for a route.
+- `ecofold-setup` writes the drop-in
+  `/etc/systemd/system/fah-client.service.d/ecofold-network.conf` with
+  `Wants=` and `After=network-online.target`, for a Folding@home it
+  installs and for one from a package (AUR). It is a separate file, so the
+  unit from the FAH archive or the package is never edited. A client in
+  Docker gets nothing: there is no `fah-client` unit on the host.
+- `-uninstall` removes the drop-in, whether Folding@home is removed or
+  kept, and the `fah-client.service.d` folder only if it is left empty.
+- Known limitation, in the README: if the network drops while the client
+  asks for work, FAH 8.5.6 can still stop retrying. The fix is
+  `sudo systemctl restart fah-client`.
+
+Discarded:
+
+- **Edit the official unit.** A package upgrade would overwrite it, and it
+  is not EcoFold's file.
+- **Restart `fah-client` from the daemon when it idles.** The daemon would
+  need to tell a stuck client from one that has no work to give, and to
+  manage a unit it does not own. Left for later if reports show it is
+  still needed.
