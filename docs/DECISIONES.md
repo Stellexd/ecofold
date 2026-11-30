@@ -173,3 +173,22 @@ Discarded:
 
 - **Keep the question as a placeholder.** It added a step that does nothing
   and a promise with no date.
+
+## D8 — Second test build: `v0.1.0-preview.2` (2026-11-30)
+
+- `v0.1.0-preview.2` replaces `v0.1.0-preview.1` as the build to try. It
+  carries the installer without the account question (D7). `install.sh`,
+  the README and the bug report form point at the new tag.
+- The assets of `v0.1.0-preview.1` are not replaced. That tag points at the
+  code that asks the question, and its binary was already downloaded: a new
+  binary under the same tag would no longer match its source (GPLv3), and
+  the published SHA-256 would change under people who checked it.
+- `-uninstall` from the new `install.sh` also removes a `v0.1.0-preview.1`
+  install: it reads the same `setup.json` and the same paths.
+- The tag goes on the commit `make dist` builds from on CachyOS, so the
+  release binary matches the tagged source. As in D6, the assets are
+  `ecofold-setup` and `ecofold-setup.sha256`.
+
+Discarded:
+
+- **Replace the assets of `v0.1.0-preview.1`.** See the second point.

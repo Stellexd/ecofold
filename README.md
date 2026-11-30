@@ -17,10 +17,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/GPU_PROVIDER.md](docs/GP
 For x86_64 PCs with an NVIDIA GPU, its driver loaded and systemd (tested on CachyOS). The `ecofold-setup` installer carries the daemon and the GUI, downloads the official Folding@home client (its SHA-256 is pinned in the installer), sets it to fold on the GPU only and starts everything at boot.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Stellexd/ecofold/v0.1.0-preview.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Stellexd/ecofold/v0.1.0-preview.2/install.sh | bash
 ```
 
-The script downloads `ecofold-setup` from the [v0.1.0-preview.1 release](https://github.com/Stellexd/ecofold/releases/tag/v0.1.0-preview.1), checks its SHA-256 and runs it; the installer asks for your sudo password once. To do it by hand instead, download `ecofold-setup` from the release and run:
+The script downloads `ecofold-setup` from the [v0.1.0-preview.2 release](https://github.com/Stellexd/ecofold/releases/tag/v0.1.0-preview.2), checks its SHA-256 and runs it; the installer asks for your sudo password once. To do it by hand instead, download `ecofold-setup` from the release and run:
 
 ```bash
 chmod +x ecofold-setup
@@ -34,14 +34,14 @@ Restart the computer when it finishes.
 To remove it, run the same one-line command with `-uninstall` (it does not need the installer on disk):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Stellexd/ecofold/v0.1.0-preview.1/install.sh | bash -s -- -uninstall
+curl -fsSL https://raw.githubusercontent.com/Stellexd/ecofold/v0.1.0-preview.2/install.sh | bash -s -- -uninstall
 ```
 
-If you downloaded `ecofold-setup` by hand, `./ecofold-setup -uninstall` does the same. To build the installer yourself on Linux, run `make dist`; the file is written to `bin/ecofold-setup`. Details are in [docs/DECISIONES.md](docs/DECISIONES.md) (D1–D7).
+If you downloaded `ecofold-setup` by hand, `./ecofold-setup -uninstall` does the same. To build the installer yourself on Linux, run `make dist`; the file is written to `bin/ecofold-setup`. Details are in [docs/DECISIONES.md](docs/DECISIONES.md) (D1–D8).
 
 ## Known limitations
 
-### Linux preview (v0.1.0-preview.1)
+### Linux preview (v0.1.0-preview.2)
 
 - **Tested on one setup only:** CachyOS with an RTX 5060 (driver 620.x), KDE Plasma on Wayland. Other distributions, desktops and GPUs should work but have not been tried. Reports are welcome; see [Reporting a problem](#reporting-a-problem).
 - **NVIDIA only, x86_64 only.** AMD and Intel GPUs are not supported. The installer stops if the NVIDIA driver is not loaded.
