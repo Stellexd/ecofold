@@ -17,10 +17,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/GPU_PROVIDER.md](docs/GP
 For x86_64 PCs with an NVIDIA GPU, its driver loaded and systemd (tested on CachyOS). The `ecofold-setup` installer carries the daemon and the GUI, downloads the official Folding@home client (its SHA-256 is pinned in the installer), sets it to fold on the GPU only and starts everything at boot.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Stellexd/ecofold/v0.1.0-preview.3/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Stellexd/ecofold/v0.1.0-preview.4/install.sh | bash
 ```
 
-The script downloads `ecofold-setup` from the [v0.1.0-preview.3 release](https://github.com/Stellexd/ecofold/releases/tag/v0.1.0-preview.3), checks its SHA-256 and runs it; the installer asks for your sudo password once. To do it by hand instead, download `ecofold-setup` from the release and run:
+The script downloads `ecofold-setup` from the [v0.1.0-preview.4 release](https://github.com/Stellexd/ecofold/releases/tag/v0.1.0-preview.4), checks its SHA-256 and runs it; the installer asks for your sudo password once. To do it by hand instead, download `ecofold-setup` from the release and run:
 
 ```bash
 chmod +x ecofold-setup
@@ -34,14 +34,14 @@ Restart the computer when it finishes.
 To remove it, run the same one-line command with `-uninstall` (it does not need the installer on disk):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Stellexd/ecofold/v0.1.0-preview.3/install.sh | bash -s -- -uninstall
+curl -fsSL https://raw.githubusercontent.com/Stellexd/ecofold/v0.1.0-preview.4/install.sh | bash -s -- -uninstall
 ```
 
-If you downloaded `ecofold-setup` by hand, `./ecofold-setup -uninstall` does the same. To build the installer yourself on Linux, run `make dist`; the file is written to `bin/ecofold-setup`. Details are in [docs/DECISIONES.md](docs/DECISIONES.md) (D1–D9).
+If you downloaded `ecofold-setup` by hand, `./ecofold-setup -uninstall` does the same. To build the installer yourself on Linux, run `make dist`; the file is written to `bin/ecofold-setup`. Details are in [docs/DECISIONES.md](docs/DECISIONES.md) (D1–D10).
 
 ## Known limitations
 
-### Linux preview (v0.1.0-preview.3)
+### Linux preview (v0.1.0-preview.4)
 
 - **Tested on one setup only:** CachyOS with an RTX 5060 (driver 620.x), KDE Plasma on Wayland. Other distributions, desktops and GPUs should work but have not been tried. Reports are welcome; see [Reporting a problem](#reporting-a-problem).
 - **NVIDIA only, x86_64 only.** AMD and Intel GPUs are not supported. The installer stops if the NVIDIA driver is not loaded.
@@ -51,6 +51,7 @@ If you downloaded `ecofold-setup` by hand, `./ecofold-setup -uninstall` does the
 - **The eco power limit is about 85 % of your GPU's default limit** (123 W on a 145 W RTX 5060, 383 W on a 450 W RTX 4090), kept inside the range the card allows. On a card whose minimum limit is above that, EcoFold uses the minimum, so it saves less. Change it with the slider in the window. **Your change is not saved yet:** after a restart it goes back to 85 %, and the pause list is cleared too.
 - **Game detection thresholds are not calibrated yet** (45 % GPU, 25 % with 1500 MiB of VRAM). A game or app may pause folding when it should not, or may not pause it. The pause list in the window covers apps that must always stop folding.
 - **An existing Folding@home is reconfigured.** If FAH is already installed or running (Docker included), the installer keeps it, but it sets it to GPU only with 0 CPUs and starts folding. CPU folding you had set up stops. Uninstalling does not bring that configuration back: set the CPUs again in the [Folding@home web app](https://app.foldingathome.org).
+- **Folding@home 8.5.6 can stop asking for work after a network error.** If the network drops while the client is asking for a work unit ("Network is unreachable" in `/var/log/fah-client/log.txt`), it stays at *idle, waiting for a work unit* and does not retry. EcoFold makes the client wait for the network at boot, which avoids the common case. If it happens anyway, run `sudo systemctl restart fah-client`.
 - **Root is needed** for the daemon. NVML only lets root change the power limit. The GUI runs as your user. When the daemon stops, it restores the default power limit (`ExecStopPost`).
 - **Uses internet:** Folding@home downloads work units and uploads results, roughly hundreds of MB a day on a fast GPU.
 - **No accounts and no telemetry yet.** EcoFold sends nothing anywhere.

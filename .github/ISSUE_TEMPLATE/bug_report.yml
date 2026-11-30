@@ -40,7 +40,7 @@ body:
     attributes:
       label: EcoFold version
       description: The release you installed.
-      placeholder: v0.1.0-preview.3
+      placeholder: v0.1.0-preview.4
     validations:
       required: true
 

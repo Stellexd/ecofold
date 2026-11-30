@@ -34,6 +34,10 @@ const (
 	pathFAHUnit   = "/etc/systemd/system/fah-client.service"
 	pathFAHPolkit = "/etc/polkit-1/rules.d/10-fah-client.rules"
 	pathFAHConfig = "/etc/fah-client/config.xml"
+	// pathFAHNetDropIn makes fah-client wait for the network at boot (D10).
+	// It is a drop-in, so the unit from the FAH archive or a package stays
+	// untouched.
+	pathFAHNetDropIn = "/etc/systemd/system/fah-client.service.d/ecofold-network.conf"
 
 	fahUser = "fah-client"
 
@@ -42,6 +46,16 @@ const (
 	// is empty when this package is built on macOS for its tests.
 	socketGroup = "ecofold"
 )
+
+// fahNetDropIn orders fah-client after network-online.target. The official
+// unit only waits for network.target, so at boot the client asks for work
+// before there is a route, and FAH 8.5.6 stops retrying after a "Network is
+// unreachable" error (seen on CachyOS, 2026-11-30).
+const fahNetDropIn = `# Written by ecofold-setup: start Folding@home once the network is up.
+[Unit]
+Wants=network-online.target
+After=network-online.target
+`
 
 // fahDirs are the client's folders, owned by fah-client (as the official
 // packages set them up).
@@ -384,6 +398,12 @@ func (in *installer) install(ctx context.Context, a answers) error {
 	if err != nil {
 		return err
 	}
+	// A client in Docker has no fah-client unit here to order.
+	if src != fahExternal {
+		if err := in.writeFile(pathFAHNetDropIn, []byte(fahNetDropIn), 0o644); err != nil {
+			return fmt.Errorf("write %s: %w", pathFAHNetDropIn, err)
+		}
+	}
 	if err := in.startServices(ctx, src, a.StartAtBoot); err != nil {
 		return err
 	}
@@ -404,6 +424,18 @@ func (in *installer) install(ctx context.Context, a answers) error {
 	return in.writeManifest(m)
 }
 
+// removeFAHNetDropIn removes the network drop-in and its folder when nothing
+// else is left in it.
+func (in *installer) removeFAHNetDropIn() error {
+	if err := os.Remove(in.path(pathFAHNetDropIn)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove %s: %w", pathFAHNetDropIn, err)
+	}
+	// Fails when the folder holds other drop-ins (or is already gone): both
+	// are fine.
+	_ = os.Remove(in.path(filepath.Dir(pathFAHNetDropIn)))
+	return nil
+}
+
 // uninstall removes what install added. Folding@home is removed only when
 // this installer installed it and removeFAH is true; its work folder goes
 // with it.
@@ -421,6 +453,10 @@ func (in *installer) uninstall(ctx context.Context, removeFAH bool) error {
 		in.say("  Could not remove the login entry (%v).", err)
 	}
 	_ = in.run(ctx, in.tool("groupdel"), socketGroup)
+	// The drop-in is EcoFold's even when Folding@home stays.
+	if err := in.removeFAHNetDropIn(); err != nil {
+		return err
+	}
 
 	if removeFAH && m.InstalledFAH {
 		_ = in.run(ctx, systemctl, "disable", "--now", "fah-client.service")
