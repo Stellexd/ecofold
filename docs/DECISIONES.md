@@ -279,3 +279,15 @@ Discarded:
 - **`NetworkManager-wait-online` options** (`ipv4.may-fail no` and
   similar). They change the user's network settings, and only for
   NetworkManager.
+
+## D12 — Agent skills stay local, out of the repo (2026-11-30)
+
+- `.agents/` (the agent skills) is no longer tracked and is in
+  `.gitignore`, like `AGENTS.md`, `CLAUDE.md`, `.claude/` and `.opencode/`.
+  The files stay on each machine.
+- `main` had stopped tracking them in `0fcbcf9`, but `develop` versioned
+  them again in `be42348`, and resolving the `develop` → `main` conflict
+  for #38 in favour of `develop` brought them back to `main`. That
+  resolution was a mistake.
+- They remain in the history of earlier commits. They hold no secrets, so
+  the history is not rewritten (that would need a force push to `main`).

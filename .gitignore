@@ -40,7 +40,8 @@ config.local.json
 scripts/
 
 # Configuración local de Agentes de IA
-# .agents/skills/ se versiona; AGENTS.md queda local por ahora y CLAUDE.md es un symlink local a AGENTS.md.
+# Todo queda local: .agents/ (skills), AGENTS.md y CLAUDE.md (symlink local a AGENTS.md).
+.agents/
 AGENTS.md
 CLAUDE.md
 .opencode/
