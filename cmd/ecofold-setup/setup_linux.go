@@ -40,9 +40,6 @@ func run(o options) int {
 	if os.Geteuid() != 0 {
 		return reexecWithSudo()
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
 	u, err := sudoUser()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
@@ -73,7 +70,7 @@ func run(o options) int {
 	p := prompter{in: bufio.NewReader(os.Stdin), out: os.Stdout}
 
 	if o.uninstall {
-		return uninstall(ctx, in, p, o)
+		return uninstall(in, p, o)
 	}
 
 	fmt.Println("EcoFold setup")
@@ -104,6 +101,11 @@ func run(o options) int {
 	}
 	fmt.Println()
 
+	// Ctrl-C keeps its default effect (quit at once) while the questions
+	// are asked: nothing has been changed yet. From here on it cancels the
+	// running step instead, so the installer reports where it stopped.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	if err := in.install(ctx, a); err != nil {
 		fmt.Fprintln(os.Stderr, "\nThe installation stopped:", err)
 		fmt.Fprintln(os.Stderr, "Fix the problem and run ecofold-setup again; it picks up where it left off.")
@@ -122,7 +124,7 @@ func run(o options) int {
 	return 0
 }
 
-func uninstall(ctx context.Context, in *installer, p prompter, o options) int {
+func uninstall(in *installer, p prompter, o options) int {
 	m, _ := in.readManifest()
 	removeFAH := false
 	if m.InstalledFAH {
@@ -137,6 +139,9 @@ func uninstall(ctx context.Context, in *installer, p prompter, o options) int {
 			}
 		}
 	}
+	// As in run: Ctrl-C quits at once during the question above.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	if err := in.uninstall(ctx, removeFAH); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		return 1
