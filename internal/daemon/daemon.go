@@ -85,7 +85,8 @@ type Config struct {
 	// Tick is the control loop period. Default: 2 s.
 	Tick time.Duration
 	// EcoWatts is the power limit applied while folding, clamped to the
-	// device constraints. Default: 123 W.
+	// device constraints. 0 (the default) means automatic: EcoPercent of
+	// the GPU's default limit (AutoEcoWatts), 123 W on a 145 W RTX 5060.
 	EcoWatts int
 	// RuntimeDir holds the pause-ownership marker. Required.
 	RuntimeDir string
@@ -118,12 +119,30 @@ type Config struct {
 	Logger *slog.Logger
 }
 
+// EcoPercent is the share of the GPU's default power limit that the
+// automatic eco limit keeps while folding (Config.EcoWatts == 0).
+const EcoPercent = 85
+
+// AutoEcoWatts returns the automatic eco limit: EcoPercent of defaultW,
+// rounded to the nearest watt (halves up), clamped to [minW, maxW]. A GPU
+// whose minimum is above that share gets its minimum. defaultW <= 0 (not
+// reported) falls back to maxW. The result is only meaningful when
+// 0 < minW <= maxW, which start checks before calling it.
+func AutoEcoWatts(defaultW, minW, maxW int) int {
+	base := defaultW
+	if base <= 0 {
+		base = maxW
+	}
+	w := (base*EcoPercent + 50) / 100
+	return min(max(w, minW), maxW)
+}
+
 // DefaultConfig returns the documented defaults. RuntimeDir is left empty
 // because it depends on the platform.
 func DefaultConfig() Config {
 	return Config{
 		Tick:             2 * time.Second,
-		EcoWatts:         123,
+		EcoWatts:         0, // automatic, see AutoEcoWatts
 		StartupHoldTicks: 60,
 		CollectTimeout:   1500 * time.Millisecond,
 		StatusTimeout:    500 * time.Millisecond,
@@ -246,8 +265,8 @@ func New(cfg Config, deps Deps) (*Daemon, error) {
 			*f.v = *f.d
 		}
 	}
-	if cfg.EcoWatts <= 0 {
-		cfg.EcoWatts = def.EcoWatts
+	if cfg.EcoWatts < 0 {
+		cfg.EcoWatts = 0
 	}
 	if cfg.StartupHoldTicks <= 0 {
 		cfg.StartupHoldTicks = def.StartupHoldTicks
@@ -332,10 +351,16 @@ func (d *Daemon) start() error {
 	d.powerEnabled = d.powerCapable
 	d.minW, d.maxW, d.defaultW = tel.MinPowerLimitW, tel.MaxPowerLimitW, tel.DefaultPowerLimitW
 	if d.powerCapable {
-		d.ecoWatts = min(max(d.cfg.EcoWatts, tel.MinPowerLimitW), tel.MaxPowerLimitW)
-		if d.ecoWatts != d.cfg.EcoWatts {
-			d.log.Warn("eco power limit clamped to device constraints",
-				"requested_w", d.cfg.EcoWatts, "applied_w", d.ecoWatts)
+		if d.cfg.EcoWatts == 0 {
+			d.ecoWatts = AutoEcoWatts(tel.DefaultPowerLimitW, tel.MinPowerLimitW, tel.MaxPowerLimitW)
+			d.log.Info("eco power limit set from the GPU's default limit",
+				"percent", EcoPercent, "default_w", tel.DefaultPowerLimitW, "eco_w", d.ecoWatts)
+		} else {
+			d.ecoWatts = min(max(d.cfg.EcoWatts, tel.MinPowerLimitW), tel.MaxPowerLimitW)
+			if d.ecoWatts != d.cfg.EcoWatts {
+				d.log.Warn("eco power limit clamped to device constraints",
+					"requested_w", d.cfg.EcoWatts, "applied_w", d.ecoWatts)
+			}
 		}
 		// Normalize to the default limit: a cap left by a crashed instance
 		// must not survive. If this fails the limit is unknown, so treat it
