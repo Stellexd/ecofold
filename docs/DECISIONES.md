@@ -192,3 +192,31 @@ Discarded:
 Discarded:
 
 - **Replace the assets of `v0.1.0-preview.1`.** See the second point.
+
+## D9 — `v0.1.0-preview.3`: automatic eco limit and uninstall hint (2026-11-30)
+
+- **Eco limit = 85 % of the GPU's default limit** when `-eco-watts` is not
+  given (or is 0): `round(default × 0.85)`, halves up, clamped to the
+  device `[Min, Max]` (`daemon.AutoEcoWatts`). The RTX 5060 keeps 123 W
+  (145 W default); an RTX 4090 gets 383 W instead of its 150 W minimum, and
+  a 115 W card is capped (98 W, or its minimum) instead of left at its
+  default, as the fixed 123 W did. With no default
+  reported it takes 85 % of the maximum. `-eco-watts N` stays as the manual
+  override, used as given and only clamped.
+- The value is still not saved on disk: a slider change lasts until the
+  daemon restarts. Saving it (and the pause list) is left for a later
+  release.
+- The installer ends with the full uninstall command through `install.sh`
+  (`curl … | bash -s -- -uninstall`), because a `curl | bash` install
+  leaves no `ecofold-setup` on disk. The tag lives in `releaseTag`
+  (`cmd/ecofold-setup/main.go`); `TestReleaseTagMatchesInstallScript` fails
+  if `install.sh` points at another one.
+- As in D8, `install.sh` and the README move to the new tag on `develop`,
+  and reach `main` only once the release exists.
+
+Discarded:
+
+- **Keep 123 W fixed and document it.** Large GPUs folded at a third of
+  their power and small ones were not capped at all.
+- **Install `ecofold-setup` to `/usr/bin` for `-uninstall`.** It is a 51 MB
+  copy of binaries that are already installed, only to remove them.
