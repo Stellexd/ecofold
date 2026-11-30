@@ -32,7 +32,51 @@ const (
 	// StatePausedLoad indicates that folding must be paused because sustained GPU
 	// load was detected (for example, an active game).
 	StatePausedLoad OperatingState = "paused_load"
+
+	// StatePausedThermal indicates that folding must be paused because the
+	// system reports serious or critical thermal pressure (macOS). It is held
+	// for the load cooldown after the pressure drops.
+	StatePausedThermal OperatingState = "paused_thermal"
 )
+
+// ThermalPressureSerious is the lowest SystemSnapshot.ThermalLevel that pauses
+// folding, except on a fanless Mac (see ThermalPauseLevel). The levels are
+// macOS's com.apple.system.thermalpressurelevel: 0 nominal, 1 moderate,
+// 2 heavy, 3 trapping, 4 sleeping. ProcessInfo reports 1 as "fair", 2 as
+// "serious" and 3 and above as "critical".
+const ThermalPressureSerious = 2
+
+// ThermalPressureModerate is thermal pressure level 1 (moderate, "fair").
+const ThermalPressureModerate = 1
+
+// MacThermalProfile is the cooling class of a Mac, which sets how many CPU
+// threads Folding@home may use and at which thermal pressure level folding
+// pauses. It is empty on Linux.
+type MacThermalProfile string
+
+const (
+	// ProfileFanless is a MacBook Air: no fan, so the CPU reaches 105 °C
+	// within seconds under an all-core load while the pressure level still
+	// reads 0 (incident 2026-11-18). One FAH thread; pauses at level 1.
+	ProfileFanless MacThermalProfile = "fanless"
+	// ProfileActiveLaptop is a MacBook Pro: fans, but a battery and a
+	// laptop chassis. Pauses at level 2.
+	ProfileActiveLaptop MacThermalProfile = "active_laptop"
+	// ProfileDesktop is a Mac without a battery (Mac mini, Mac Studio, iMac,
+	// Mac Pro). Pauses at level 2.
+	ProfileDesktop MacThermalProfile = "desktop"
+)
+
+// ThermalPauseLevel returns the lowest thermal pressure level that pauses
+// folding for profile: ThermalPressureModerate on a fanless Mac, where
+// waiting for level 2 means minutes at 105 °C, and ThermalPressureSerious
+// otherwise.
+func ThermalPauseLevel(profile MacThermalProfile) int {
+	if profile == ProfileFanless {
+		return ThermalPressureModerate
+	}
+	return ThermalPressureSerious
+}
 
 // ErrPerProcessUtilUnsupported is returned by a collector when the GPU driver
 // lists graphics processes but cannot attribute utilization to any of them.
@@ -180,6 +224,10 @@ type SystemSnapshot struct {
 	// "AGXAcceleratorG16G" on Apple Silicon).
 	GPUClass string
 
+	// GPUModel is the GPU's marketing name when the platform reports one (for
+	// example, "Apple M4"); empty otherwise.
+	GPUModel string
+
 	// GPUDeviceUtilPct is the overall utilization of the GPU device (%).
 	GPUDeviceUtilPct int
 
@@ -213,8 +261,21 @@ type SystemSnapshot struct {
 	// these sessions is held until the session ends.
 	LiveGameSessions []string
 
+	// GPUApps is each app's GPU time since the previous tick, from the
+	// AppUsage of IOAccelerator's user clients (macOS only), busiest first.
+	// It is nil on Linux, on the first tick and when this macOS does not
+	// publish AppUsage.
+	//
+	// The evaluator does not read it. It is not stored in GPUProcesses on
+	// purpose: a non-nil GPUProcesses makes the evaluator ignore the global
+	// GPUDeviceUtilPct and GPUInUseMemMiB, so on macOS an empty first tick
+	// or a game whose work is drawn by an ignored process would read as "no
+	// load", and the memory rule could never fire (no per-app memory). It is
+	// logged with -debug until thresholds are calibrated against it.
+	GPUApps []GPUAppUsage
+
 	// UserPauseMatches lists the running processes that match the user's
-	// pause list (Linux only). While it is not empty, every tick counts as
+	// pause list (Linux and macOS). While it is not empty, every tick counts as
 	// load regardless of GPU use: the user asked for no folding while those
 	// apps run.
 	UserPauseMatches []string
@@ -225,6 +286,63 @@ type SystemSnapshot struct {
 	// SM samples to compute work that the FAH core starves, but a rendering
 	// app keeps its CPU busy (Blender Cycles: ~1070 %; at rest: 0-1 %).
 	ProcessCPUPct map[uint32]int
+
+	// ThermalLevel is the system thermal pressure level (macOS only; see
+	// ThermalPressureSerious). 0 means nominal or unknown: Linux always
+	// reports 0, and so does macOS when the level cannot be read.
+	ThermalLevel int
+
+	// MacProfile is the Mac's cooling class (macOS only); empty on Linux.
+	// It sets the thermal pause level (ThermalPauseLevel).
+	MacProfile MacThermalProfile
+
+	// RecommendedCPUs is how many CPU threads Folding@home may use right
+	// now, from MacProfile, the power source and ThermalLevel (macOS only).
+	// 0 means "do not touch FAH's cpus": always on Linux, where FAH folds on
+	// the GPU.
+	RecommendedCPUs int
+}
+
+// LoadCause is what made a load tick count as load. The empty value means no
+// load pause is in effect.
+type LoadCause string
+
+const (
+	// CausePauseList is a running process that matches the user's pause list.
+	CausePauseList LoadCause = "pause_list"
+	// CauseGame is a process above the load thresholds that belongs to a game
+	// session (a Steam launch or a Wine/Proton .exe, Linux layer 2).
+	CauseGame LoadCause = "game"
+	// CauseCompute is a compute process contending with Folding@home (Linux).
+	CauseCompute LoadCause = "compute"
+	// CauseGPULoad is any other load above the thresholds: a process outside a
+	// game session, or the device-wide figures on macOS.
+	CauseGPULoad LoadCause = "gpu_load"
+)
+
+// Detail explains the last Evaluate call. It is what the state alone cannot
+// say: why a load pause started and how long its cooldown still runs.
+type Detail struct {
+	// LoadCause is the cause of the latest load tick of the current load
+	// pause, kept through its cooldown; empty while no load pause is latched.
+	LoadCause LoadCause
+	// LoadCooldownTicksLeft is how many load-free ticks are still needed to
+	// end the load pause. It is 0 while load is seen, while a held game
+	// session is still running (the cooldown has not started) and when no
+	// load pause is latched.
+	LoadCooldownTicksLeft int
+	// ThermalCooldownTicksLeft is the same for a thermal pause: the ticks
+	// below the pause level still needed, 0 while the level is at or above it.
+	ThermalCooldownTicksLeft int
+}
+
+// GPUAppUsage is one app's share of the GPU between two ticks (macOS).
+type GPUAppUsage struct {
+	PID  uint32
+	Name string
+	// GPUTimePct is the GPU time of the app's command queues since the
+	// previous tick, in percent of the elapsed time, clamped to 0-100.
+	GPUTimePct int
 }
 
 // Evaluator decides the operating state based on consecutive snapshots. It does
@@ -236,6 +354,10 @@ type Evaluator struct {
 	highLoadStreak int
 	lowLoadStreak  int
 	loadPaused     bool
+	// thermalPaused latches a thermal pause; coolStreak counts the ticks
+	// below the pause level since the last one at or above it.
+	thermalPaused bool
+	coolStreak    int
 	// heldSessions are the game sessions whose processes caused the current
 	// load streak or pause. While one of them is live, the cooldown waits.
 	heldSessions map[string]struct{}
@@ -243,7 +365,12 @@ type Evaluator struct {
 	// with an SM sample above 0 from a compute process.
 	tick        uint64
 	computeSeen map[uint32]uint64
-	cfg         Config
+	// loadCause is the cause of the latest load tick while a streak or a
+	// pause is latched; lastHigh records whether the last tick was a load
+	// tick.
+	loadCause LoadCause
+	lastHigh  bool
+	cfg       Config
 }
 
 // maxHeldSessions bounds heldSessions. Only sessions with a process above the
@@ -301,9 +428,12 @@ func NewEvaluator(cfg Config) *Evaluator {
 //     its own utilization meets GPUMemRequiresUtilPct. Memory from one process
 //     is never combined with another process's utilization. When GPUProcesses
 //     is nil, the device-wide fields are used with the same rule.
-//  2. Low battery or battery folding disabled → StatePausedBattery.
-//  3. On battery with sufficient charge and folding allowed → StateFoldingEco.
-//  4. Any other case → StateFolding.
+//  2. Thermal pressure at or above ThermalPauseLevel(s.MacProfile) (level 1
+//     on a fanless Mac, 2 otherwise) → StatePausedThermal, from the first
+//     tick.
+//  3. Low battery or battery folding disabled → StatePausedBattery.
+//  4. On battery with sufficient charge and folding allowed → StateFoldingEco.
+//  5. Any other case → StateFolding.
 //
 // After a load pause, the evaluator latches the decision and keeps returning
 // StatePausedLoad until CooldownTicksRequired consecutive load-free ticks have
@@ -316,16 +446,25 @@ func NewEvaluator(cfg Config) *Evaluator {
 // pause while the load latch is active, StatePausedBattery is returned instead
 // (it has no cooldown and reflects the independent, higher-priority reason).
 //
+// A thermal pause is latched the same way: it lasts until
+// CooldownTicksRequired consecutive ticks below the pause level have
+// elapsed, so a machine that cools a few degrees does not resume and heat up
+// again within seconds. While the load latch is active but no load is seen,
+// the thermal reason is reported before the battery one.
+//
 // Evaluate is safe for concurrent use by multiple goroutines.
 func (e *Evaluator) Evaluate(s SystemSnapshot) OperatingState {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
 	batteryPause := s.HasBattery && !s.OnAC && (!e.cfg.AllowBatteryFolding || s.BatteryPct < e.cfg.MinBatteryPct)
-	isHighLoad, sessions := e.isHighLoad(s)
+	isHighLoad, sessions, cause := e.isHighLoad(s)
+	thermalPause := e.thermalHeld(s.ThermalLevel, ThermalPauseLevel(s.MacProfile))
+	e.lastHigh = isHighLoad
 
 	switch {
 	case isHighLoad:
+		e.loadCause = cause
 		e.lowLoadStreak = 0
 		if e.highLoadStreak < e.cfg.SustainedTicksRequired {
 			e.highLoadStreak++
@@ -346,23 +485,31 @@ func (e *Evaluator) Evaluate(s SystemSnapshot) OperatingState {
 		if e.lowLoadStreak >= e.cfg.CooldownTicksRequired {
 			e.loadPaused = false
 			e.lowLoadStreak = 0
+			e.loadCause = ""
 		}
 	default:
 		e.highLoadStreak = 0
 		e.lowLoadStreak = 0
 		e.heldSessions = nil
+		e.loadCause = ""
 	}
 
 	if e.loadPaused {
 		// A current high-load tick keeps reporting the load reason even if the
 		// battery is also low. If the load is gone but the battery still demands
 		// a pause, report that independent reason instead.
+		if !isHighLoad && thermalPause {
+			return StatePausedThermal
+		}
 		if !isHighLoad && batteryPause {
 			return StatePausedBattery
 		}
 		return StatePausedLoad
 	}
 
+	if thermalPause {
+		return StatePausedThermal
+	}
 	if batteryPause {
 		return StatePausedBattery
 	}
@@ -373,31 +520,82 @@ func (e *Evaluator) Evaluate(s SystemSnapshot) OperatingState {
 	return StateFolding
 }
 
+// Detail explains the last Evaluate call; see Detail. It is safe for
+// concurrent use.
+func (e *Evaluator) Detail() Detail {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var d Detail
+	if e.loadPaused {
+		d.LoadCause = e.loadCause
+		if !e.lastHigh && e.lowLoadStreak > 0 {
+			d.LoadCooldownTicksLeft = e.cfg.CooldownTicksRequired - e.lowLoadStreak
+		}
+	}
+	if e.thermalPaused && e.coolStreak > 0 {
+		d.ThermalCooldownTicksLeft = e.cfg.CooldownTicksRequired - e.coolStreak
+	}
+	return d
+}
+
+// thermalHeld updates the thermal latch with this tick's level and reports
+// whether folding must stay paused for it; pauseLevel is the lowest level
+// that pauses. It must be called with e.mu held.
+func (e *Evaluator) thermalHeld(level, pauseLevel int) bool {
+	if level >= pauseLevel {
+		e.thermalPaused, e.coolStreak = true, 0
+		return true
+	}
+	if !e.thermalPaused {
+		return false
+	}
+	e.coolStreak++
+	if e.coolStreak >= e.cfg.CooldownTicksRequired {
+		e.thermalPaused, e.coolStreak = false, 0
+	}
+	return e.thermalPaused
+}
+
 // isHighLoad reports whether the snapshot shows sustained-capable game load and
-// returns the game sessions of the processes that counted as load.
+// returns the game sessions of the processes that counted as load, and the
+// cause. When several causes meet in one tick the first of pause list, game,
+// compute and GPU load wins: the user's explicit list first, then the most
+// specific reason.
 // When GPUProcesses is non-nil the global device fields are ignored: the
 // collector is responsible for per-process attribution and device-wide metrics
 // are contaminated by Folding@home. When GPUProcesses is nil the macOS/global
 // path is used. It must be called with e.mu held.
-func (e *Evaluator) isHighLoad(s SystemSnapshot) (bool, []string) {
+func (e *Evaluator) isHighLoad(s SystemSnapshot) (bool, []string, LoadCause) {
 	cfg := e.cfg
 	e.tick++
-	high := len(s.UserPauseMatches) > 0
+	var cause LoadCause
+	if len(s.UserPauseMatches) > 0 {
+		cause = CausePauseList
+	}
 	if s.GPUProcesses != nil {
 		var sessions []string
+		var game, compute, load bool
 		seen := make(map[uint32]bool, len(s.GPUProcesses))
 		for _, proc := range s.GPUProcesses {
 			if !proc.SMUtilValid {
 				continue
 			}
-			if proc.SMUtilPct >= cfg.GPUUtilThresholdPct ||
+			overThresholds := proc.SMUtilPct >= cfg.GPUUtilThresholdPct ||
 				(proc.UsedVRAMMiB >= uint64(cfg.GPUMemThresholdMiB) &&
-					proc.SMUtilPct >= cfg.GPUMemRequiresUtilPct) ||
-				e.computeContending(proc, s.ProcessCPUPct[proc.PID], seen) {
-				high = true
-				if key, ok := s.GPUProcessSessions[proc.PID]; ok {
-					sessions = append(sessions, key)
-				}
+					proc.SMUtilPct >= cfg.GPUMemRequiresUtilPct)
+			// Short-circuit as before: computeContending records activity only
+			// for processes below the thresholds.
+			contending := !overThresholds && e.computeContending(proc, s.ProcessCPUPct[proc.PID], seen)
+			if !overThresholds && !contending {
+				continue
+			}
+			if key, ok := s.GPUProcessSessions[proc.PID]; ok {
+				sessions = append(sessions, key)
+				game = true
+			} else if overThresholds {
+				load = true
+			} else {
+				compute = true
 			}
 		}
 		for pid := range e.computeSeen {
@@ -405,14 +603,26 @@ func (e *Evaluator) isHighLoad(s SystemSnapshot) (bool, []string) {
 				delete(e.computeSeen, pid)
 			}
 		}
-		return high, sessions
+		switch {
+		case cause != "":
+		case game:
+			cause = CauseGame
+		case compute:
+			cause = CauseCompute
+		case load:
+			cause = CauseGPULoad
+		}
+		return cause != "", sessions, cause
 	}
-	if high {
-		return true, nil
+	if cause != "" {
+		return true, nil, cause
 	}
-	return s.GPUDeviceUtilPct >= cfg.GPUUtilThresholdPct ||
+	if s.GPUDeviceUtilPct >= cfg.GPUUtilThresholdPct ||
 		(s.GPUInUseMemMiB >= cfg.GPUMemThresholdMiB &&
-			s.GPUDeviceUtilPct >= cfg.GPUMemRequiresUtilPct), nil
+			s.GPUDeviceUtilPct >= cfg.GPUMemRequiresUtilPct) {
+		return true, nil, CauseGPULoad
+	}
+	return false, nil, ""
 }
 
 // computeContending reports whether proc is compute work held back by the FAH

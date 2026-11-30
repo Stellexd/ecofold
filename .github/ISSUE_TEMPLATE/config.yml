@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Folding@home itself (work units, points, the client)
+    url: https://foldingforum.org/
+    about: Problems with Folding@home that also happen without EcoFold belong on the official forum.
