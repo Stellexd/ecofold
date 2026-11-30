@@ -34,6 +34,10 @@ const (
 	pathFAHUnit   = "/etc/systemd/system/fah-client.service"
 	pathFAHPolkit = "/etc/polkit-1/rules.d/10-fah-client.rules"
 	pathFAHConfig = "/etc/fah-client/config.xml"
+	// pathFAHNetDropIn makes fah-client wait for the network at boot (D10, D11).
+	// It is a drop-in, so the unit from the FAH archive or a package stays
+	// untouched.
+	pathFAHNetDropIn = "/etc/systemd/system/fah-client.service.d/ecofold-network.conf"
 
 	fahUser = "fah-client"
 
@@ -42,6 +46,32 @@ const (
 	// is empty when this package is built on macOS for its tests.
 	socketGroup = "ecofold"
 )
+
+// fahNetDropIn orders fah-client after network-online.target and then waits
+// up to fahRouteWait seconds for an IPv4 default route. The official unit
+// only waits for network.target, and network-online.target is reached as
+// soon as any address is up: on a network that hands out IPv6 first, the
+// client asked the IPv4-only assignment servers for work about a second
+// before IPv4 arrived, and FAH 8.5.6 never retries after "Network is
+// unreachable" (CachyOS, 2026-11-30; D10, D11). The wait reads
+// /proc/net/route with the shell alone, and starts the client anyway when
+// the time runs out. "$$" is a literal "$" for systemd.
+const fahNetDropIn = `# Written by ecofold-setup: start Folding@home once the network is up.
+[Unit]
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+` + fahRouteWaitLine + "\n"
+
+// fahRouteWait is how long, in seconds, the drop-in waits for IPv4.
+const fahRouteWait = "60"
+
+// fahRouteWaitLine waits for a line of /proc/net/route whose destination is
+// 00000000 (the IPv4 default route). It always exits 0 and is prefixed with
+// "-", so the client starts even if the wait itself fails.
+const fahRouteWaitLine = `ExecStartPre=-/bin/sh -c 'i=0; while [ $$i -lt ` + fahRouteWait +
+	` ]; do while read -r _ d _; do [ "$$d" = 00000000 ] && exit 0; done < /proc/net/route; i=$$((i+1)); sleep 1; done; exit 0'`
 
 // fahDirs are the client's folders, owned by fah-client (as the official
 // packages set them up).
@@ -384,6 +414,12 @@ func (in *installer) install(ctx context.Context, a answers) error {
 	if err != nil {
 		return err
 	}
+	// A client in Docker has no fah-client unit here to order.
+	if src != fahExternal {
+		if err := in.writeFile(pathFAHNetDropIn, []byte(fahNetDropIn), 0o644); err != nil {
+			return fmt.Errorf("write %s: %w", pathFAHNetDropIn, err)
+		}
+	}
 	if err := in.startServices(ctx, src, a.StartAtBoot); err != nil {
 		return err
 	}
@@ -404,6 +440,18 @@ func (in *installer) install(ctx context.Context, a answers) error {
 	return in.writeManifest(m)
 }
 
+// removeFAHNetDropIn removes the network drop-in and its folder when nothing
+// else is left in it.
+func (in *installer) removeFAHNetDropIn() error {
+	if err := os.Remove(in.path(pathFAHNetDropIn)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove %s: %w", pathFAHNetDropIn, err)
+	}
+	// Fails when the folder holds other drop-ins (or is already gone): both
+	// are fine.
+	_ = os.Remove(in.path(filepath.Dir(pathFAHNetDropIn)))
+	return nil
+}
+
 // uninstall removes what install added. Folding@home is removed only when
 // this installer installed it and removeFAH is true; its work folder goes
 // with it.
@@ -421,6 +469,10 @@ func (in *installer) uninstall(ctx context.Context, removeFAH bool) error {
 		in.say("  Could not remove the login entry (%v).", err)
 	}
 	_ = in.run(ctx, in.tool("groupdel"), socketGroup)
+	// The drop-in is EcoFold's even when Folding@home stays.
+	if err := in.removeFAHNetDropIn(); err != nil {
+		return err
+	}
 
 	if removeFAH && m.InstalledFAH {
 		_ = in.run(ctx, systemctl, "disable", "--now", "fah-client.service")

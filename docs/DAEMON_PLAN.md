@@ -207,7 +207,7 @@ Flags (`cmd/ecofold-daemon`):
 | Flag | Default | Notes |
 | --- | --- | --- |
 | `-fah-endpoint` | `fah.DefaultEndpoint` | loopback only (already validated by `NewClientV8`) |
-| `-eco-watts` | `123` | clamped to the device `[Min, Max]` at startup |
+| `-eco-watts` | `0` (automatic) | 0 = 85 % of the GPU's default limit (`daemon.AutoEcoWatts`, 123 W on the RTX 5060); any other value is used as given. Both are clamped to the device `[Min, Max]` at startup |
 | `-tick` | `2s` | bounded to `[1s, 5s]` |
 | `-runtime-dir` | `/run/ecofold` on Linux, `$TMPDIR/ecofold` on macOS | marker location |
 | `-restore-power-limit` | `false` | one-shot: Init → RestoreDefault → Shutdown → exit (for `ExecStopPost`) |

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -48,7 +49,7 @@ func run() int {
 	var (
 		fahEndpoint = flag.String("fah-endpoint", fah.DefaultEndpoint, "Folding@home v8 WebSocket API (loopback only)")
 		fahMock     = flag.Bool("fah-mock", false, "use an in-memory FAH controller (development without Folding@home)")
-		ecoWatts    = flag.Int("eco-watts", def.EcoWatts, "GPU power limit in watts while folding (clamped to the device constraints)")
+		ecoWatts    = flag.Int("eco-watts", def.EcoWatts, fmt.Sprintf("GPU power limit in watts while folding, clamped to the device constraints; 0 = automatic, %d%% of the GPU's default limit", daemon.EcoPercent))
 		tick        = flag.Duration("tick", def.Tick, "control loop period (1s-5s)")
 		runtimeDir  = flag.String("runtime-dir", defaultRuntimeDir(), "directory for the pause-ownership marker")
 		restoreOnly = flag.Bool("restore-power-limit", false, "restore the default GPU power limit and exit (for systemd ExecStopPost)")
@@ -94,7 +95,7 @@ func run() int {
 		logger.Error("invalid -tick", "tick", *tick, "min", minTick, "max", maxTick)
 		return 2
 	}
-	if *ecoWatts <= 0 {
+	if *ecoWatts < 0 {
 		logger.Error("invalid -eco-watts", "watts", *ecoWatts)
 		return 2
 	}

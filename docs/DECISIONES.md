@@ -192,3 +192,90 @@ Discarded:
 Discarded:
 
 - **Replace the assets of `v0.1.0-preview.1`.** See the second point.
+
+## D9 — `v0.1.0-preview.3`: automatic eco limit and uninstall hint (2026-11-30)
+
+- **Eco limit = 85 % of the GPU's default limit** when `-eco-watts` is not
+  given (or is 0): `round(default × 0.85)`, halves up, clamped to the
+  device `[Min, Max]` (`daemon.AutoEcoWatts`). The RTX 5060 keeps 123 W
+  (145 W default); an RTX 4090 gets 383 W instead of its 150 W minimum, and
+  a 115 W card is capped (98 W, or its minimum) instead of left at its
+  default, as the fixed 123 W did. With no default
+  reported it takes 85 % of the maximum. `-eco-watts N` stays as the manual
+  override, used as given and only clamped.
+- The value is still not saved on disk: a slider change lasts until the
+  daemon restarts. Saving it (and the pause list) is left for a later
+  release.
+- The installer ends with the full uninstall command through `install.sh`
+  (`curl … | bash -s -- -uninstall`), because a `curl | bash` install
+  leaves no `ecofold-setup` on disk. The tag lives in `releaseTag`
+  (`cmd/ecofold-setup/main.go`); `TestReleaseTagMatchesInstallScript` fails
+  if `install.sh` points at another one.
+- As in D8, `install.sh` and the README move to the new tag on `develop`,
+  and reach `main` only once the release exists.
+
+Discarded:
+
+- **Keep 123 W fixed and document it.** Large GPUs folded at a third of
+  their power and small ones were not capped at all.
+- **Install `ecofold-setup` to `/usr/bin` for `-uninstall`.** It is a 51 MB
+  copy of binaries that are already installed, only to remove them.
+
+## D10 — `v0.1.0-preview.4`: Folding@home waits for the network at boot (2026-11-30)
+
+- Cold boot test of preview.3 on CachyOS: `fah-client` started at 05:18:58,
+  before the network. Its requests for work failed with `DNS lookup
+  failed` and then `Network is unreachable` (05:19:04), and the client never
+  retried: it stayed at *idle, waiting for a work unit* until it was
+  restarted. `network-online.target` was reached at 05:19:03. The official
+  unit only has `After=network.target`, which does not wait for a route.
+- `ecofold-setup` writes the drop-in
+  `/etc/systemd/system/fah-client.service.d/ecofold-network.conf` with
+  `Wants=` and `After=network-online.target`, for a Folding@home it
+  installs and for one from a package (AUR). It is a separate file, so the
+  unit from the FAH archive or the package is never edited. A client in
+  Docker gets nothing: there is no `fah-client` unit on the host.
+- `-uninstall` removes the drop-in, whether Folding@home is removed or
+  kept, and the `fah-client.service.d` folder only if it is left empty.
+- Known limitation, in the README: if the network drops while the client
+  asks for work, FAH 8.5.6 can still stop retrying. The fix is
+  `sudo systemctl restart fah-client`.
+
+Discarded:
+
+- **Edit the official unit.** A package upgrade would overwrite it, and it
+  is not EcoFold's file.
+- **Restart `fah-client` from the daemon when it idles.** The daemon would
+  need to tell a stuck client from one that has no work to give, and to
+  manage a unit it does not own. Left for later if reports show it is
+  still needed.
+
+## D11 — `v0.1.0-preview.5`: wait for an IPv4 route, and Ctrl-C at the questions (2026-11-30)
+
+- Cold boot test of preview.4 on CachyOS: the drop-in worked
+  (`fah-client` started right after `network-online.target`, 05:36:01),
+  but the client still got `Network is unreachable`. NetworkManager reports
+  the network online with the first address, and this router hands out
+  IPv6 (05:35:59.9) before IPv4 (05:36:02.6). The Folding@home assignment
+  servers only have IPv4 addresses, and FAH 8.5.6 does not retry.
+- The drop-in adds an `ExecStartPre` that waits up to 60 s for an IPv4
+  default route in `/proc/net/route`, with `/bin/sh` alone. It always exits
+  0 and is prefixed with `-`, so the client starts even without IPv4 (an
+  IPv6-only network) or if the wait fails. Tested by hand on CachyOS before
+  the release: after a cold boot the client started at 05:40:46.7, one
+  second after IPv4 (05:40:45.7), and folded with no network error.
+  `TestRouteWait` runs the same script with `sh` against a fake routing
+  table.
+- Ctrl-C during the installer's questions quits at once, as in any
+  command: nothing has been changed yet. Before, the installer caught it
+  from the start, kept asking, and failed later with `context canceled`.
+  Once the installation starts, Ctrl-C still cancels the running step and
+  the installer says where it stopped.
+
+Discarded:
+
+- **`ip -4 route` or `nm-online` in the wait.** Not every distribution has
+  them at the same path; `/proc/net/route` and `/bin/sh` are always there.
+- **`NetworkManager-wait-online` options** (`ipv4.may-fail no` and
+  similar). They change the user's network settings, and only for
+  NetworkManager.
