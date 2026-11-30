@@ -16,7 +16,7 @@ import (
 
 // releaseTag is the GitHub release this installer is published under. It
 // must match the default version in install.sh (TestReleaseTagMatchesInstallScript).
-const releaseTag = "v0.1.0-preview.4"
+const releaseTag = "v0.1.0-preview.5"
 
 // uninstallCommand is how to remove EcoFold later. It goes through
 // install.sh because a `curl | bash` install leaves no ecofold-setup on disk.
