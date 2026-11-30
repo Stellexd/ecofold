@@ -249,3 +249,33 @@ Discarded:
   need to tell a stuck client from one that has no work to give, and to
   manage a unit it does not own. Left for later if reports show it is
   still needed.
+
+## D11 — `v0.1.0-preview.5`: wait for an IPv4 route, and Ctrl-C at the questions (2026-11-30)
+
+- Cold boot test of preview.4 on CachyOS: the drop-in worked
+  (`fah-client` started right after `network-online.target`, 05:36:01),
+  but the client still got `Network is unreachable`. NetworkManager reports
+  the network online with the first address, and this router hands out
+  IPv6 (05:35:59.9) before IPv4 (05:36:02.6). The Folding@home assignment
+  servers only have IPv4 addresses, and FAH 8.5.6 does not retry.
+- The drop-in adds an `ExecStartPre` that waits up to 60 s for an IPv4
+  default route in `/proc/net/route`, with `/bin/sh` alone. It always exits
+  0 and is prefixed with `-`, so the client starts even without IPv4 (an
+  IPv6-only network) or if the wait fails. Tested by hand on CachyOS before
+  the release: after a cold boot the client started at 05:40:46.7, one
+  second after IPv4 (05:40:45.7), and folded with no network error.
+  `TestRouteWait` runs the same script with `sh` against a fake routing
+  table.
+- Ctrl-C during the installer's questions quits at once, as in any
+  command: nothing has been changed yet. Before, the installer caught it
+  from the start, kept asking, and failed later with `context canceled`.
+  Once the installation starts, Ctrl-C still cancels the running step and
+  the installer says where it stopped.
+
+Discarded:
+
+- **`ip -4 route` or `nm-online` in the wait.** Not every distribution has
+  them at the same path; `/proc/net/route` and `/bin/sh` are always there.
+- **`NetworkManager-wait-online` options** (`ipv4.may-fail no` and
+  similar). They change the user's network settings, and only for
+  NetworkManager.
