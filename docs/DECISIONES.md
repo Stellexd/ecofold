@@ -119,6 +119,9 @@ Control set the CPUs to 0. Not checked yet.
 
 ## D5 — EcoFold account: placeholder; Folding@home name optional (2026-11-28)
 
+> The account question was removed on 2026-11-30 (D7). The Folding@home
+> name and team below still apply.
+
 - The installer asks "Continue without an account" or "Sign in to EcoFold".
   Sign-in does not exist yet: the installer says so and continues. The
   choice is recorded in `setup.json` (`"account": "none"` or
@@ -151,3 +154,22 @@ Discarded:
 - **npx / npm.** A fresh CachyOS has no Node or npm, so the user would
   install Node first. It would also publish an npm package, public and hard
   to withdraw, only to wrap a Go binary.
+
+## D7 — No EcoFold account question in the installer (2026-11-30)
+
+- The installer asks three questions only: the Folding@home name
+  (Enter = Anonymous), the team number (Enter = 0) and "Start EcoFold when the
+  computer starts" (Enter = yes, ticked by default as in D4).
+- The "Continue without an account / Sign in to EcoFold" question (D5) is
+  gone, and so are `accountChoice` and the `account` field of `setup.json`.
+  Sign-in did not exist: option 2 only said so and went on, which looks like
+  unfinished work to someone testing the preview. A `setup.json` written by
+  `v0.1.0-preview.1` still reads fine; the extra field is ignored.
+- The ranking is planned as Zero-Login: an opt-in in the GUI, with explicit
+  consent under Ley 21.719. If an account ever exists, it is offered there,
+  not in the installer.
+
+Discarded:
+
+- **Keep the question as a placeholder.** It added a step that does nothing
+  and a promise with no date.

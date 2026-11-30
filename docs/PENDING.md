@@ -343,8 +343,8 @@ Mac (unit tests, real FAH archive); **not yet run on CachyOS**.
   GPU with 0 CPUs, both units start after a reboot, the tray icon appears at
   login, `-uninstall` restores the default power limit.
 - [ ] Why the daemon read `cpus: 11` after the web app set the CPU to 0.
-- [ ] EcoFold account sign-in and the ranking telemetry (placeholder only,
-  D5; explicit consent under Ley 21.719).
+- [ ] EcoFold account sign-in and the ranking telemetry (Zero-Login opt-in in the GUI,
+  D7; explicit consent under Ley 21.719).
 - [ ] macOS: whether the official signed FAH installer can be fetched and
   verified the same way.
 

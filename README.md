@@ -25,7 +25,7 @@ chmod +x ecofold-setup
 
 Folding@home needs an internet connection: it downloads each work unit and uploads the result (roughly hundreds of MB a day on a fast GPU). Keep that in mind on a metered connection.
 
-Restart the computer when it finishes. Remove it with `./ecofold-setup -uninstall`. To build the installer yourself on Linux, run `make dist`; the file is written to `bin/ecofold-setup`. Details are in [docs/DECISIONES.md](docs/DECISIONES.md) (D1–D6).
+Restart the computer when it finishes. Remove it with `./ecofold-setup -uninstall`. To build the installer yourself on Linux, run `make dist`; the file is written to `bin/ecofold-setup`. Details are in [docs/DECISIONES.md](docs/DECISIONES.md) (D1–D7).
 
 ## Power-state detection
 
@@ -44,7 +44,7 @@ On macOS, AC presence is derived from `AppleSmartBattery.ExternalConnected` when
 - **An existing Folding@home is reconfigured.** If FAH is already installed or running (Docker included), the installer keeps it, but it sets it to GPU only with 0 CPUs and starts folding. CPU folding you had set up stops.
 - **Root is needed** for the daemon. NVML only lets root change the power limit. The GUI runs as your user. When the daemon stops, it restores the default power limit (`ExecStopPost`).
 - **Uses internet:** Folding@home downloads work units and uploads results, roughly hundreds of MB a day on a fast GPU.
-- **No accounts and no telemetry yet.** EcoFold sends nothing anywhere. The "Sign in" option in the installer is a placeholder.
+- **No accounts and no telemetry yet.** EcoFold sends nothing anywhere.
 
 ### macOS
 
