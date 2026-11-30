@@ -73,13 +73,12 @@ type payload struct {
 // manifest records what the installer did, for -uninstall and for later
 // versions. It holds no personal data beyond the local user name.
 type manifest struct {
-	Version      int           `json:"version"`
-	InstalledAt  string        `json:"installed_at"` // RFC 3339, UTC
-	User         string        `json:"user"`
-	InstalledFAH bool          `json:"installed_fah"`
-	FAHVersion   string        `json:"fah_version,omitempty"`
-	StartAtBoot  bool          `json:"start_at_boot"`
-	Account      accountChoice `json:"account"`
+	Version      int    `json:"version"`
+	InstalledAt  string `json:"installed_at"` // RFC 3339, UTC
+	User         string `json:"user"`
+	InstalledFAH bool   `json:"installed_fah"`
+	FAHVersion   string `json:"fah_version,omitempty"`
+	StartAtBoot  bool   `json:"start_at_boot"`
 }
 
 // runner runs a system command; name is an absolute path.
@@ -398,7 +397,6 @@ func (in *installer) install(ctx context.Context, a answers) error {
 		User:         in.user.Name,
 		InstalledFAH: src == fahDownloaded || prev.InstalledFAH,
 		StartAtBoot:  a.StartAtBoot,
-		Account:      a.Account,
 	}
 	if m.InstalledFAH {
 		m.FAHVersion = fahVersion

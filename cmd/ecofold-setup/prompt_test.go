@@ -18,7 +18,7 @@ func askWith(input string) (answers, string, error) {
 // TestAskDefaults: pressing Enter everywhere keeps the defaults, and start
 // at boot is on.
 func TestAskDefaults(t *testing.T) {
-	a, out, err := askWith("\n\n\n\n")
+	a, out, err := askWith("\n\n\n")
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}
@@ -31,31 +31,31 @@ func TestAskDefaults(t *testing.T) {
 }
 
 func TestAskCustom(t *testing.T) {
-	a, out, err := askWith("2\nAna\n223518\nn\n")
+	a, out, err := askWith("Ana\n223518\nn\n")
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}
-	want := answers{Account: accountSignInPending, FAH: fahIdentity{User: "Ana", Team: 223518}, StartAtBoot: false}
+	want := answers{FAH: fahIdentity{User: "Ana", Team: 223518}, StartAtBoot: false}
 	if a != want {
 		t.Fatalf("answers = %+v, se esperaba %+v", a, want)
 	}
-	if !strings.Contains(out, "not available yet") {
-		t.Fatalf("no avisó que el inicio de sesión no existe:\n%s", out)
+	if strings.Contains(out, "EcoFold account") || strings.Contains(out, "Sign in") {
+		t.Fatalf("todavía pregunta por la cuenta de EcoFold:\n%s", out)
 	}
 }
 
 func TestAskRetriesInvalid(t *testing.T) {
-	a, _, err := askWith("9\n1\nAna\nabc\n7\nmaybe\ny\n")
+	a, _, err := askWith("Ana\nabc\n7\nmaybe\ny\n")
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}
-	if a.FAH.Team != 7 || !a.StartAtBoot || a.Account != accountNone {
+	if a.FAH.Team != 7 || !a.StartAtBoot {
 		t.Fatalf("answers = %+v", a)
 	}
 }
 
 func TestAskGivesUp(t *testing.T) {
-	if _, _, err := askWith("x\nx\nx\n"); err == nil {
+	if _, _, err := askWith("Ana\nx\nx\nx\n"); err == nil {
 		t.Fatal("aceptó tres respuestas inválidas")
 	}
 }
@@ -70,7 +70,7 @@ func TestAskNoInput(t *testing.T) {
 
 // TestAskLastLineWithoutNewline: a last answer without "\n" still counts.
 func TestAskLastLineWithoutNewline(t *testing.T) {
-	a, _, err := askWith("\n\n\nn")
+	a, _, err := askWith("\n\nn")
 	if err != nil || a.StartAtBoot {
 		t.Fatalf("answers = %+v, %v", a, err)
 	}

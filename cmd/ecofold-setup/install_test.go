@@ -172,7 +172,7 @@ func TestInstallFresh(t *testing.T) {
 	if err := json.Unmarshal(data, &m); err != nil {
 		t.Fatalf("manifest: %v", err)
 	}
-	if !m.InstalledFAH || !m.StartAtBoot || m.User != "ana" || m.Account != accountNone || m.InstalledAt != "2026-11-28T12:00:00Z" {
+	if !m.InstalledFAH || !m.StartAtBoot || m.User != "ana" || m.InstalledAt != "2026-11-28T12:00:00Z" {
 		t.Errorf("manifest = %+v", m)
 	}
 }

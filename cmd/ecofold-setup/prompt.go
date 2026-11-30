@@ -8,32 +8,15 @@ import (
 	"strings"
 )
 
-// accountChoice is what the user picked at the EcoFold account question.
-type accountChoice string
-
-const (
-	// accountNone folds without an EcoFold account.
-	accountNone accountChoice = "none"
-	// accountSignInPending means the user wanted to sign in, which does not
-	// exist yet: the installer continues without an account and records the
-	// wish so a later version can offer it first.
-	//
-	// TODO(account): sign in against the EcoFold web service once it exists.
-	// The ranking will collect personal data (Ley 21.719): ask for explicit
-	// consent there, never by default.
-	accountSignInPending accountChoice = "sign_in_pending"
-)
-
 // answers are the installer's questions. The zero value is not the default;
 // use defaultAnswers.
 type answers struct {
-	Account     accountChoice
 	FAH         fahIdentity
 	StartAtBoot bool
 }
 
 func defaultAnswers() answers {
-	return answers{Account: accountNone, StartAtBoot: true}
+	return answers{StartAtBoot: true}
 }
 
 // maxPromptTries bounds how often an invalid answer is asked again.
@@ -62,30 +45,6 @@ func (p prompter) line() (string, error) {
 // ask asks every installer question and returns the answers.
 func (p prompter) ask() (answers, error) {
 	a := defaultAnswers()
-
-	fmt.Fprint(p.out, "\nEcoFold account\n"+
-		"  1) Continue without an account (default)\n"+
-		"  2) Sign in to EcoFold\n"+
-		"Choose 1 or 2 [1]: ")
-	for try := 0; ; try++ {
-		s, err := p.line()
-		if err != nil {
-			return a, err
-		}
-		if s == "" || s == "1" {
-			break
-		}
-		if s == "2" {
-			a.Account = accountSignInPending
-			fmt.Fprint(p.out, "  Signing in to EcoFold is not available yet. You will be able to link\n"+
-				"  this computer from the app later. Continuing without an account.\n")
-			break
-		}
-		if try+1 >= maxPromptTries {
-			return a, errors.New("no valid choice for the account question")
-		}
-		fmt.Fprint(p.out, "Please type 1 or 2 [1]: ")
-	}
 
 	fmt.Fprint(p.out, "\nFolding@home credits the science to a name and a team (optional).\n"+
 		"Folding@home name [Anonymous]: ")
