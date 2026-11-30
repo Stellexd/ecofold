@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # EcoFold one-line installer for Linux:
 #
-#   curl -fsSL https://raw.githubusercontent.com/Stellexd/ecofold/v0.1.0-preview.2/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/Stellexd/ecofold/v0.1.0-preview.3/install.sh | bash
 #
 # It downloads ecofold-setup from the GitHub release, checks its SHA-256
 # against the checksum published with it, and runs it. ecofold-setup asks for
@@ -13,7 +13,7 @@
 main() {
 	set -euo pipefail
 
-	local version="${ECOFOLD_VERSION:-v0.1.0-preview.2}"
+	local version="${ECOFOLD_VERSION:-v0.1.0-preview.3}"
 	local base="https://github.com/Stellexd/ecofold/releases/download/${version}"
 
 	if [ "$(uname -s)" != "Linux" ] || [ "$(uname -m)" != "x86_64" ]; then

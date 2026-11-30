@@ -117,7 +117,8 @@ func run(o options) int {
 		fmt.Println("Start at boot is off: open EcoFold from the application menu, and start the")
 		fmt.Println("services with: sudo systemctl start fah-client ecofold-daemon")
 	}
-	fmt.Println("To remove it: ecofold-setup -uninstall")
+	fmt.Println("To remove it later, run:")
+	fmt.Println("  " + uninstallCommand())
 	return 0
 }
 
