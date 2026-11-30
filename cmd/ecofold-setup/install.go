@@ -34,7 +34,7 @@ const (
 	pathFAHUnit   = "/etc/systemd/system/fah-client.service"
 	pathFAHPolkit = "/etc/polkit-1/rules.d/10-fah-client.rules"
 	pathFAHConfig = "/etc/fah-client/config.xml"
-	// pathFAHNetDropIn makes fah-client wait for the network at boot (D10).
+	// pathFAHNetDropIn makes fah-client wait for the network at boot (D10, D11).
 	// It is a drop-in, so the unit from the FAH archive or a package stays
 	// untouched.
 	pathFAHNetDropIn = "/etc/systemd/system/fah-client.service.d/ecofold-network.conf"
@@ -47,15 +47,31 @@ const (
 	socketGroup = "ecofold"
 )
 
-// fahNetDropIn orders fah-client after network-online.target. The official
-// unit only waits for network.target, so at boot the client asks for work
-// before there is a route, and FAH 8.5.6 stops retrying after a "Network is
-// unreachable" error (seen on CachyOS, 2026-11-30).
+// fahNetDropIn orders fah-client after network-online.target and then waits
+// up to fahRouteWait seconds for an IPv4 default route. The official unit
+// only waits for network.target, and network-online.target is reached as
+// soon as any address is up: on a network that hands out IPv6 first, the
+// client asked the IPv4-only assignment servers for work about a second
+// before IPv4 arrived, and FAH 8.5.6 never retries after "Network is
+// unreachable" (CachyOS, 2026-11-30; D10, D11). The wait reads
+// /proc/net/route with the shell alone, and starts the client anyway when
+// the time runs out. "$$" is a literal "$" for systemd.
 const fahNetDropIn = `# Written by ecofold-setup: start Folding@home once the network is up.
 [Unit]
 Wants=network-online.target
 After=network-online.target
-`
+
+[Service]
+` + fahRouteWaitLine + "\n"
+
+// fahRouteWait is how long, in seconds, the drop-in waits for IPv4.
+const fahRouteWait = "60"
+
+// fahRouteWaitLine waits for a line of /proc/net/route whose destination is
+// 00000000 (the IPv4 default route). It always exits 0 and is prefixed with
+// "-", so the client starts even if the wait itself fails.
+const fahRouteWaitLine = `ExecStartPre=-/bin/sh -c 'i=0; while [ $$i -lt ` + fahRouteWait +
+	` ]; do while read -r _ d _; do [ "$$d" = 00000000 ] && exit 0; done < /proc/net/route; i=$$((i+1)); sleep 1; done; exit 0'`
 
 // fahDirs are the client's folders, owned by fah-client (as the official
 // packages set them up).
