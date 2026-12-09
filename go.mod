@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	fyne.io/fyne/v2 v2.8.3
 	github.com/NVIDIA/go-nvml v0.13.4-1
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	howett.net/plist v1.0.1
 )
 
